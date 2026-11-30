@@ -4,7 +4,7 @@ Tags: multilingual, translation, machine translation, language switcher, woocomm
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.22
+Stable tag: 1.0.23
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -187,6 +187,10 @@ License: [MIT](https://opensource.org/licenses/MIT)
 Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons)
 
 == Changelog ==
+
+= 1.0.23 =
+* Events Manager: booking emails in the right language. The templates of the emails to the person who booked are on the Templates screen with the plugin's other settings. A booking keeps the language it was made in, and its emails are written in it, also those sent later from the admin, as when the booking is approved: the event, its dates, its location and the tickets. The email to the site's owner is written in the original, also about a booking made on a page in another language.
+* Events Manager: its search finds translations. On a page in a language, the search above the plugin's lists finds an event by its translated name and text, the dates of a recurring event, and the events at a location found by its translation. The original words still find what they found.
 
 = 1.0.22 =
 * A block that moves keeps its translation. Adding a block above translated blocks, or swapping two, put their translations away: the page showed them in the original language, and the translation editor took each for a changed text, with the earlier translation of the block that stood there before. Now visitors read them translated as soon as the page is saved, and the editor lists the new block as the only text to translate. A block copied to another place shows the translation of the one it was copied from. When the same words stand twice with two different translations and both move, neither is guessed.

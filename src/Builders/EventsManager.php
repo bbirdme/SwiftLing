@@ -37,6 +37,15 @@ defined( 'ABSPATH' ) || exit;
  *   a page check keep their own for the request, see start().
  * - A booking, the summary of a booking and the search load from the page through admin-ajax.php: in
  *   the language of that page, see sendingActions().
+ * - A booking keeps the language it was made in, where the plugin keeps one, see keepLanguage(). The
+ *   templates of the emails to the person who booked are settings that hold text; such an email is
+ *   written in the booking's language, also one the plugin sends later from its admin, see
+ *   writeInLanguage(). The email to the site's owner is written in the original, as the owner reads
+ *   the site, see writeForOwner(): the event's name, its dates and the addresses, written in the
+ *   language of the page before.
+ * - The plugin searches its own tables, which hold the originals. On a page in a language its search
+ *   also finds the events and locations whose translation matches, from SwiftLing's index of
+ *   translations, see searchEvents() and searchLocations().
  * - An event and a location get no separate copy: a copy has no row in the plugin's tables, no dates
  *   and no tickets. They are translated in place, see Builder::noCopyTypes().
  *
@@ -197,6 +206,18 @@ class EventsManager extends Builder {
 		'dbem_bookings_header_summary',
 		'dbem_bookings_header_confirm',
 		'dbem_bookings_header_confirm_free',
+		// The emails to the person who booked. Those to the site's owner, dbem_bookings_contact_email_*,
+		// are read in the original, see writeForOwner().
+		'dbem_bookings_email_pending_subject',
+		'dbem_bookings_email_pending_body',
+		'dbem_bookings_email_confirmed_subject',
+		'dbem_bookings_email_confirmed_body',
+		'dbem_bookings_email_rejected_subject',
+		'dbem_bookings_email_rejected_body',
+		'dbem_bookings_email_cancelled_subject',
+		'dbem_bookings_email_cancelled_body',
+		'dbem_bookings_email_registration_subject',
+		'dbem_bookings_email_registration_body',
 	);
 
 	/**
@@ -236,6 +257,23 @@ class EventsManager extends Builder {
 	 * @var \SplObjectStorage<object, array<string, array{0: mixed, 1: mixed}>>|null
 	 */
 	private $shown = null;
+
+	/**
+	 * For each sending of a booking's emails, the switch to the booking's language it started, see
+	 * writeInLanguage(): what the plugin's objects showed before, or null when the request already ran
+	 * in that language. The last one last.
+	 *
+	 * @var array<int, array<int, array{0: object, 1: string, 2: array{0: mixed, 1: mixed}}>|null>
+	 */
+	private $email_switches = array();
+
+	/**
+	 * For each email to the site's owner, the pause into the original it started, see writeForOwner():
+	 * what the plugin's objects showed before, or null when the request ran in the original.
+	 *
+	 * @var array<int, array<int, array{0: object, 1: string, 2: array{0: mixed, 1: mixed}}>|null>
+	 */
+	private $owner_pauses = array();
 
 	/**
 	 * Returns the class's ID.
@@ -284,6 +322,13 @@ class EventsManager extends Builder {
 		// After SwiftLing's own filter of options (100), which put the translation in.
 		add_filter( 'pre_option', array( $this, 'keepFormat' ), 101, 2 );
 		add_filter( 'swiftling_machine_items', array( $this, 'keepPlaceholders' ) );
+		add_action( 'em_booking_get_post_pre', array( $this, 'keepLanguage' ), 10, 1 );
+		// Around the plugin's own switch of the locale in its admin, before and after.
+		add_action( 'em_booking_email_before_send', array( $this, 'writeInLanguage' ), 20, 1 );
+		add_filter( 'em_booking_admin_emails', array( $this, 'writeForOwner' ), 1, 1 );
+		add_action( 'em_booking_email_after_send', array( $this, 'writtenEmails' ), 1, 0 );
+		add_filter( 'em_events_build_sql_conditions', array( $this, 'searchEvents' ), 10, 2 );
+		add_filter( 'em_locations_build_sql_conditions', array( $this, 'searchLocations' ), 10, 2 );
 	}
 
 	/**
@@ -493,6 +538,305 @@ class EventsManager extends Builder {
 			}
 		}
 		unset( $this->shown[ $item ] );
+	}
+
+	/**
+	 * Keeps the language of the page a booking is made on with the booking, where the plugin keeps the
+	 * language of a booking, so its emails are written in it, also those sent later from the admin.
+	 *
+	 * @param mixed $booking The plugin's booking, as it reads the form.
+	 */
+	public function keepLanguage( $booking ): void {
+		if ( ! is_object( $booking ) || ! empty( $booking->booking_id ) ) {
+			return;
+		}
+		$language = swiftling_target_language( self::pageSlug() );
+		if ( is_array( $language ) ) {
+			$booking->language = (string) $language['locale'];
+		}
+	}
+
+	/**
+	 * Writes the emails of a booking in the language it was made in, when the request runs in another,
+	 * as when the booking is approved in the plugin's admin: the templates are read in it, its event and
+	 * location show their translations, and dates and addresses are in it. The email to the site's owner
+	 * is written in the original all the same, see writeForOwner(). Undone in writtenEmails().
+	 *
+	 * @param mixed $booking The plugin's booking.
+	 */
+	public function writeInLanguage( $booking ): void {
+		$slug = self::bookingSlug( $booking );
+		if ( self::pageSlug() === $slug ) {
+			$this->email_switches[] = null;
+			return;
+		}
+		$before = $this->showStored();
+		swiftling_switch_translation( $slug );
+		$this->email_switches[] = $before;
+		if ( ! is_object( $booking ) ) {
+			return;
+		}
+		// The booking's event, location and tickets were loaded before, in the request's language, as
+		// the plugin's admin shows the booking.
+		$event = method_exists( $booking, 'get_event' ) ? $booking->get_event() : null;
+		if ( is_object( $event ) ) {
+			$this->translateEvent( $event );
+			$location = method_exists( $event, 'get_location' ) ? $event->get_location() : null;
+			if ( is_object( $location ) ) {
+				$this->translateLocation( $location );
+			}
+		}
+		$tickets = method_exists( $booking, 'get_tickets_bookings' ) ? $booking->get_tickets_bookings() : null;
+		if ( ! is_iterable( $tickets ) ) {
+			return;
+		}
+		foreach ( $tickets as $ticket_booking ) {
+			$ticket = is_object( $ticket_booking ) && method_exists( $ticket_booking, 'get_ticket' ) ? $ticket_booking->get_ticket() : null;
+			if ( is_object( $ticket ) ) {
+				$this->translateTicket( $ticket );
+			}
+		}
+	}
+
+	/**
+	 * Writes the email to the site's owner about a booking in the original: the plugin writes it after
+	 * the email to the person who booked, from objects that show that person's language, and fills its
+	 * placeholders with them, the event's dates in the request's locale and its addresses with the
+	 * language's folder. The plugin asks for the owner's addresses just before. Undone in writtenEmails().
+	 *
+	 * @param mixed $emails The addresses of the site's owner and the event's contact.
+	 * @return mixed
+	 */
+	public function writeForOwner( $emails ) {
+		if ( 'translate' !== swiftling_mode() ) {
+			$this->owner_pauses[] = null;
+			return $emails;
+		}
+		$before = $this->showStored();
+		swiftling_pause_translation();
+		$this->owner_pauses[] = $before;
+		return $emails;
+	}
+
+	/**
+	 * Puts the request back in the language it ran in once the plugin has sent a booking's emails, with
+	 * its objects showing what they showed before, see writeForOwner() and writeInLanguage().
+	 */
+	public function writtenEmails(): void {
+		foreach ( array( 'owner_pauses', 'email_switches' ) as $stack ) {
+			if ( ! $this->$stack ) {
+				continue;
+			}
+			$before = array_pop( $this->$stack );
+			if ( null === $before ) {
+				continue;
+			}
+			// What the objects showed meanwhile goes too.
+			$this->showStored();
+			swiftling_resume_translation();
+			$this->showAgain( $before );
+		}
+	}
+
+	/**
+	 * Puts back what was stored on every object of the plugin that shows a translation now, and returns
+	 * what they showed, see showAgain().
+	 *
+	 * @return array<int, array{0: object, 1: string, 2: array{0: mixed, 1: mixed}}>
+	 */
+	private function showStored(): array {
+		$shown = array();
+		if ( null === $this->shown ) {
+			return $shown;
+		}
+		foreach ( $this->shown as $item ) {
+			foreach ( $this->shown[ $item ] as $field => $texts ) {
+				if ( $item->$field === $texts[1] ) {
+					$item->$field = $texts[0];
+					$shown[]      = array( $item, $field, $texts );
+				}
+			}
+		}
+		return $shown;
+	}
+
+	/**
+	 * Shows on the plugin's objects again what showStored() took away.
+	 *
+	 * @param array<int, array{0: object, 1: string, 2: array{0: mixed, 1: mixed}}> $shown What they showed.
+	 */
+	private function showAgain( array $shown ): void {
+		foreach ( $shown as list( $item, $field, $texts ) ) {
+			if ( $item->$field !== $texts[0] ) {
+				continue;
+			}
+			$item->$field = $texts[1];
+			if ( null === $this->shown ) {
+				$this->shown = new \SplObjectStorage();
+			}
+			$fields               = isset( $this->shown[ $item ] ) ? $this->shown[ $item ] : array();
+			$fields[ $field ]     = $texts;
+			$this->shown[ $item ] = $fields;
+		}
+	}
+
+	/**
+	 * Returns the address slug of the language a booking was made in, as the plugin keeps it.
+	 *
+	 * @param mixed $booking The plugin's booking.
+	 * @return string An empty string for the original, or for a booking made before SwiftLing kept it.
+	 */
+	private static function bookingSlug( $booking ): string {
+		$locale = is_object( $booking ) && isset( $booking->language ) ? (string) $booking->language : '';
+		$found  = '' !== $locale ? swiftling_language_by_locale( $locale ) : null;
+		return is_array( $found ) ? (string) $found['slug'] : '';
+	}
+
+	/**
+	 * Returns the address slug of the language the request runs in now, or an empty string for the
+	 * original.
+	 */
+	private static function pageSlug(): string {
+		$state = &swiftling_state();
+		return 'translate' === $state['mode'] ? (string) $state['language'] : '';
+	}
+
+	/**
+	 * Widens the plugin's search of events on a page in a language with the events whose translation
+	 * matches: the event itself, the dates of a recurring event, and, when the plugin searches the
+	 * locations too, the events at a location whose translation matches. The original words find what
+	 * they found.
+	 *
+	 * @param mixed $conditions The plugin's conditions of the query, by name.
+	 * @param mixed $args       What the query asks for.
+	 * @return mixed
+	 */
+	public function searchEvents( $conditions, $args ) {
+		$posts = self::searchedPosts( $conditions, $args );
+		if ( ! $posts ) {
+			return $conditions;
+		}
+		$events = self::eventsOf( $posts );
+		if ( $events ) {
+			$conditions['search'] = '(' . $conditions['search'] . ' OR ' . self::table( 'events' ) . '.event_id IN (' . implode( ',', $events ) . '))';
+		}
+		return $conditions;
+	}
+
+	/**
+	 * Widens the plugin's search of locations on a page in a language with the locations whose
+	 * translation matches, as searchEvents() does for events.
+	 *
+	 * @param mixed $conditions The plugin's conditions of the query, by name.
+	 * @param mixed $args       What the query asks for.
+	 * @return mixed
+	 */
+	public function searchLocations( $conditions, $args ) {
+		$posts = self::searchedPosts( $conditions, $args );
+		if ( ! $posts ) {
+			return $conditions;
+		}
+		$locations = self::locationsOf( $posts );
+		if ( $locations ) {
+			$conditions['search'] = '(' . $conditions['search'] . ' OR ' . self::table( 'locations' ) . '.location_id IN (' . implode( ',', $locations ) . '))';
+		}
+		return $conditions;
+	}
+
+	/**
+	 * Returns the posts whose translation into the page's language matches what the plugin searches
+	 * for: its words as one piece of text, as the plugin compares them with LIKE.
+	 *
+	 * @param mixed $conditions The plugin's conditions of the query, by name.
+	 * @param mixed $args       What the query asks for.
+	 * @return int[] Post IDs; none outside a page in a language or a search.
+	 */
+	private static function searchedPosts( $conditions, $args ): array {
+		if ( ! is_array( $conditions ) || ! isset( $conditions['search'] ) || ! is_string( $conditions['search'] ) || '' === $conditions['search'] ) {
+			return array();
+		}
+		if ( ! is_array( $args ) || empty( $args['search'] ) || ! is_scalar( $args['search'] ) ) {
+			return array();
+		}
+		$locale = swiftling_search_locale();
+		if ( '' === $locale || ! swiftling_search_enabled() ) {
+			return array();
+		}
+		$query             = new \WP_Query();
+		$query->query_vars = array(
+			's'        => (string) $args['search'],
+			'sentence' => 1,
+		);
+		return swiftling_search_ids( $locale, $query );
+	}
+
+	/**
+	 * Returns the plugin's events that show posts: the events of the posts, the dates of those that
+	 * recur, and, when the plugin searches locations, the events at the locations of the posts.
+	 *
+	 * @param int[] $posts Post IDs.
+	 * @return int[] Event IDs.
+	 */
+	private static function eventsOf( array $posts ): array {
+		global $wpdb;
+		$events = self::table( 'events' );
+		$in     = implode( ',', array_map( 'intval', $posts ) );
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- The plugin's own tables, once a search; the lists are integers.
+		$found = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT event_id FROM %i WHERE post_id IN ($in)", $events ) ) );
+		if ( $found ) {
+			$parents = implode( ',', $found );
+			// A date of a recurring event has no post: the plugin keeps it in a set of the recurring
+			// event, in a table it names where it has one, and named the recurring event in
+			// recurrence_id before.
+			$dates = $wpdb->get_col( $wpdb->prepare( "SELECT event_id FROM %i WHERE recurrence_id IN ($parents)", $events ) );
+			if ( defined( 'EM_EVENT_RECURRENCES_TABLE' ) ) {
+				$dates = array_merge( $dates, $wpdb->get_col( $wpdb->prepare( "SELECT e.event_id FROM %i e JOIN %i r ON r.recurrence_set_id = e.recurrence_set_id WHERE r.event_id IN ($parents)", $events, self::table( 'event_recurrences' ) ) ) );
+			}
+			$found = array_merge( $found, array_map( 'intval', $dates ) );
+		}
+		$locations = self::option( 'dbem_locations_enabled' ) ? self::locationsOf( $posts ) : array();
+		if ( $locations ) {
+			$found = array_merge( $found, array_map( 'intval', $wpdb->get_col( $wpdb->prepare( 'SELECT event_id FROM %i WHERE location_id IN (' . implode( ',', $locations ) . ')', $events ) ) ) );
+		}
+		// phpcs:enable
+		$found = array_values( array_unique( $found ) );
+		sort( $found );
+		return $found;
+	}
+
+	/**
+	 * Returns the plugin's locations of posts.
+	 *
+	 * @param int[] $posts Post IDs.
+	 * @return int[] Location IDs.
+	 */
+	private static function locationsOf( array $posts ): array {
+		global $wpdb;
+		$in = implode( ',', array_map( 'intval', $posts ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The plugin's own table, once a search; the list is integers.
+		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT location_id FROM %i WHERE post_id IN ($in)", self::table( 'locations' ) ) ) );
+	}
+
+	/**
+	 * Returns the name of a table of the plugin as the plugin names it: on a network that shares its
+	 * tables, with the network's prefix.
+	 *
+	 * @param string $name events, event_recurrences or locations.
+	 */
+	private static function table( string $name ): string {
+		global $wpdb;
+		$constant = 'EM_' . strtoupper( $name ) . '_TABLE';
+		return defined( $constant ) ? (string) constant( $constant ) : $wpdb->prefix . 'em_' . $name;
+	}
+
+	/**
+	 * Returns a setting of the plugin as the plugin reads it.
+	 *
+	 * @param string $name Option name.
+	 * @return mixed
+	 */
+	private static function option( string $name ) {
+		return function_exists( 'em_get_option' ) ? em_get_option( $name ) : get_option( $name );
 	}
 
 	/**
