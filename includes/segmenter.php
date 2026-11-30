@@ -78,6 +78,12 @@ function swiftling_is_text_like( $value ) {
 		return false;
 	}
 
+	// A time zone: a plugin builds a DateTimeZone from it, which fails on a marked one, as Tutor LMS
+	// Pro does for a Zoom or Google Meet lesson.
+	if ( swiftling_is_time_zone( $text ) ) {
+		return false;
+	}
+
 	// CSS: colours, functions and rules.
 	if ( preg_match( '/^(?:rgba?|hsla?|var|calc|url)\(/i', $text ) || ( false !== strpos( $text, '{' ) && false !== strpos( $text, '}' ) && false !== strpos( $text, ':' ) ) ) {
 		return false;
@@ -96,6 +102,30 @@ function swiftling_is_text_like( $value ) {
 		}
 	}
 	return false;
+}
+
+/**
+ * Whether a value is the name of a time zone as PHP knows it: "UTC", "GMT" or a region and a
+ * city, such as "Europe/Berlin". Older names of one word that PHP still accepts, such as "Japan"
+ * or "Poland", are words a page shows, so they stay text.
+ *
+ * @param string $value Value.
+ * @return bool
+ */
+function swiftling_is_time_zone( $value ) {
+	static $zones = null;
+	if ( null === $zones ) {
+		$zones = array(
+			'UTC' => true,
+			'GMT' => true,
+		);
+		foreach ( timezone_identifiers_list( DateTimeZone::ALL_WITH_BC ) as $zone ) {
+			if ( false !== strpos( $zone, '/' ) ) {
+				$zones[ $zone ] = true;
+			}
+		}
+	}
+	return is_string( $value ) && isset( $zones[ $value ] );
 }
 
 /**

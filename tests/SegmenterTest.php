@@ -83,7 +83,45 @@ class SegmenterTest extends TestCase {
 			'icon classes'         => array( 'fas fa-check', false ),
 			'block classes'        => array( 'is-style-outline has-text-color', false ),
 			'already marked'       => array( 'Kontakt zqk1kqz', false ),
+			'time zone utc'        => array( 'UTC', false ),
+			'time zone gmt'        => array( 'GMT', false ),
+			'time zone of a city'  => array( 'Europe/Berlin', false ),
+			'country, old zone'    => array( 'Japan', true ),
+			'city with a slash'    => array( 'Zagreb/Split', true ),
 		);
+	}
+
+	/**
+	 * A time zone a plugin keeps in its data reaches the page check unmarked: the plugin builds a
+	 * DateTimeZone from it, and a marked one ended the page with a fatal error. Tutor LMS Pro keeps
+	 * a Zoom lesson's details as JSON in post meta and reads the time zone back from them; its title
+	 * there is still marked.
+	 */
+	public function test_page_check_keeps_time_zones() {
+		foreach ( array( 'UTC', 'Europe/Berlin' ) as $zone ) {
+			$post = self::factory()->post->create();
+			update_post_meta(
+				$post,
+				'_tutor_zm_data',
+				wp_json_encode(
+					array(
+						'topic'    => 'Live pruning question hour',
+						'timezone' => $zone,
+					)
+				)
+			);
+
+			$read = null;
+			$this->probe(
+				static function () use ( $post, &$read ) {
+					$read = json_decode( get_post_meta( $post, '_tutor_zm_data', true ), true );
+				}
+			);
+
+			$this->assertSame( $zone, $read['timezone'] );
+			$this->assertInstanceOf( \DateTimeZone::class, new \DateTimeZone( $read['timezone'] ) );
+			$this->assertTrue( swiftling_has_marker( $read['topic'] ), 'The title in the same data is still checked' );
+		}
 	}
 
 	/**
