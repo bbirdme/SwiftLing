@@ -662,4 +662,377 @@ class TutorLmsTest extends TestCase {
 		$this->assertSame( array( 'Pčele', '{dash}' ), $items['a']['keep'] );
 		$this->assertArrayNotHasKey( 'keep', $items['b'] );
 	}
+
+	/**
+	 * Makes an assignment of Tutor LMS Pro in the course's topic.
+	 *
+	 * @param array $ids Post IDs of the course, see course().
+	 * @return int Assignment ID.
+	 */
+	private function assignment( $ids ) {
+		return self::factory()->post->create(
+			array(
+				'post_type'    => 'tutor_assignments',
+				'post_title'   => 'Nacrtajte voćnjak',
+				'post_content' => 'Ucrtajte gdje će stajati svako stablo.',
+				'post_parent'  => $ids['topic'],
+			)
+		);
+	}
+
+	/**
+	 * Tutor LMS gives no role the right to edit an assignment: it decides who manages one itself, an
+	 * administrator or an instructor of the course. Whoever it lets manage the assignment may translate
+	 * it, in the editor and when the translation is saved; a site manager it does not let, may not.
+	 */
+	public function test_assignment_is_translated_by_whoever_manages_it() {
+		$ids        = $this->course();
+		$assignment = $this->assignment( $ids );
+		$subject    = swiftling_subject( 'post:' . $assignment );
+		$this->assertNotNull( $subject );
+
+		$this->become( 'administrator' );
+		$this->assertFalse( current_user_can( 'edit_post', $assignment ), 'As in Tutor LMS, no role may edit an assignment' );
+		$this->assertTrue( swiftling_can_translate_subject( $subject ), 'The editor opens' );
+		$this->assertTrue( swiftling_can_translate_object( 'post:' . $assignment ), 'The translation is saved' );
+
+		add_role( 'swiftling_site_manager', 'Site manager', array( 'manage_options' => true ) );
+		$this->become( 'swiftling_site_manager' );
+		$this->assertFalse( swiftling_can_translate_subject( $subject ) );
+		$this->assertFalse( swiftling_can_translate_object( 'post:' . $assignment ) );
+		remove_role( 'swiftling_site_manager' );
+
+		$this->become( 'administrator' );
+		$post = self::factory()->post->create();
+		$this->assertTrue( swiftling_can_translate_subject( swiftling_subject( 'post:' . $post ) ), 'Other posts take the right to edit them, as before' );
+	}
+
+	/**
+	 * The learning area prints an assignment's title and text straight from the post: its page check
+	 * finds both, and in a language it shows them translated.
+	 */
+	public function test_assignment_shows_in_the_language() {
+		$ids        = $this->course();
+		$assignment = $this->assignment( $ids );
+		$this->become( 'administrator' );
+		$result = $this->check(
+			'post:' . $assignment,
+			function () use ( $ids, $assignment ) {
+				$this->learning_area( $ids['course'], $assignment );
+			}
+		);
+		$text   = $this->found( $result, 'Ucrtajte gdje' );
+		$this->translate( 'post:' . $assignment, 'field/post_title', 'Nacrtajte voćnjak', 'de', 'Zeichnen Sie den Obstgarten' );
+		$this->translate( 'post:' . $assignment, $text['p'], 'Ucrtajte gdje će stajati svako stablo.', 'de', 'Zeichnen Sie ein, wo jeder Baum steht.' );
+
+		$this->show_in( 'de' );
+		$this->learning_area( $ids['course'], $assignment );
+		$this->assertSame( 'Zeichnen Sie den Obstgarten', $GLOBALS['tutor_current_post']->post_title );
+		$this->assertSame( 'Zeichnen Sie ein, wo jeder Baum steht.', $GLOBALS['tutor_current_post']->post_content, 'The learning area prints the text from the post' );
+	}
+
+	/**
+	 * A Zoom or Google Meet lesson of Tutor LMS Pro shows in the learning area, which prints its title
+	 * and its summary straight from the post, and in the sidebar and the dashboard, which list the posts
+	 * a query returns. Its page check finds both texts, and a page in a language shows them translated;
+	 * the post stays as stored and gets no separate copy.
+	 */
+	public function test_live_lessons_show_in_the_language() {
+		$ids = $this->course();
+		foreach ( array( 'tutor_zoom_meeting', 'tutor-google-meet' ) as $type ) {
+			$live    = self::factory()->post->create(
+				array(
+					'post_type'    => $type,
+					'post_title'   => 'Rezidba uživo ' . $type,
+					'post_content' => 'Donesite fotografije svojih stabala.',
+					'post_parent'  => $ids['topic'],
+				)
+			);
+			$result  = $this->check(
+				'post:' . $live,
+				function () use ( $ids, $live ) {
+					$this->learning_area( $ids['course'], $live );
+				}
+			);
+			$title   = $this->found( $result, 'Rezidba uživo' );
+			$summary = $this->found( $result, 'Donesite fotografije' );
+			$this->translate( 'post:' . $live, $title['p'], 'Rezidba uživo ' . $type, 'de', 'Live-Schnitt' );
+			$this->translate( 'post:' . $live, $summary['p'], 'Donesite fotografije svojih stabala.', 'de', 'Bringen Sie Fotos Ihrer Bäume mit.' );
+
+			$this->show_in( 'de' );
+			$this->learning_area( $ids['course'], $live );
+			$this->assertSame( 'Live-Schnitt', $GLOBALS['tutor_current_post']->post_title, $type );
+			$this->assertSame( 'Bringen Sie Fotos Ihrer Bäume mit.', $GLOBALS['tutor_current_post']->post_content, $type );
+			$listed = new WP_Query(
+				array(
+					'post_type'   => $type,
+					'post_parent' => $ids['topic'],
+				)
+			);
+			$this->assertSame( 'Live-Schnitt', $listed->posts[0]->post_title, $type . ': the sidebar and the dashboard list it' );
+			$this->assertSame( 'Rezidba uživo ' . $type, get_post( $live )->post_title, 'The post WordPress keeps stays as stored' );
+			$this->assertFalse( swiftling_can_have_copies( get_post( $live ) ), $type );
+			$this->reset_state();
+		}
+	}
+
+	/**
+	 * Makes a subscription plan of Tutor LMS Pro, as rows of its tables.
+	 *
+	 * @param array  $fields Fields of the plan.
+	 * @param string $kind   course or bundle, for a plan of one; empty for a membership.
+	 * @param int    $id     The course's or bundle's ID.
+	 * @return int Plan ID.
+	 */
+	private function plan( $fields, $kind = '', $id = 0 ) {
+		global $wpdb;
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery -- The plugin's tables, filled for a test.
+		$wpdb->insert( $wpdb->prefix . 'tutor_subscription_plans', $fields );
+		$plan = (int) $wpdb->insert_id;
+		if ( '' !== $kind ) {
+			$wpdb->insert(
+				$wpdb->prefix . 'tutor_subscription_plan_items',
+				array(
+					'plan_id'     => $plan,
+					'object_name' => $kind,
+					'object_id'   => $id,
+				)
+			);
+		}
+		// phpcs:enable
+		return $plan;
+	}
+
+	/**
+	 * A subscription plan of Tutor LMS Pro is a row of its tables, which it prints in the box where a
+	 * course is bought and on the Pricing page: the editor of the course offers the course's plans, a
+	 * page check finds the texts of every plan its page shows, and a page in a language shows them
+	 * translated, the features of a membership too. Prices, other shortcodes and the original stay as
+	 * they are.
+	 */
+	public function test_subscription_plans_offered_and_translated() {
+		$ids     = $this->course();
+		$plan    = $this->plan(
+			array(
+				'plan_type'         => 'course',
+				'plan_name'         => 'Mjesečni klub',
+				'short_description' => 'Plaćate mjesečno.',
+				'is_featured'       => 1,
+				'featured_text'     => 'Omiljeno',
+			),
+			'course',
+			$ids['course']
+		);
+		$member  = $this->plan(
+			array(
+				'plan_type'         => 'full_site',
+				'plan_name'         => 'Cijeli voćnjak',
+				'short_description' => 'Svi tečajevi.',
+				'description'       => wp_json_encode(
+					array(
+						array(
+							'icon'    => 'tick',
+							'content' => 'Svi budući tečajevi',
+						),
+					)
+				),
+			)
+		);
+		$box     = '<label class="tutor-course-subscription-plan featured"><span class="tutor-fs-6">' . "\n\t\t\t\t\tMjesečni klub\n\n\t\t\t\t\t" . '<span class="tutor-subscription-featured-badge"><i></i></span></span><strong>9,00 €</strong></label>';
+		$pricing = '<div class="tutor-membership-pricing-featured-badge"><svg></svg>Omiljeno<svg></svg></div><h5 class="tutor-membership-pricing-title">Cijeli voćnjak</h5><p class="tutor-short-description">Svi tečajevi.</p><ul><li><span></span>Svi budući tečajevi</li></ul>';
+
+		$course  = $this->check( 'post:' . $ids['course'], '__return_null' );
+		$offered = array();
+		foreach ( $course['sections']['fields'] as $unit ) {
+			$offered[ $unit['o'] . '|' . $unit['p'] ] = $unit['place'];
+		}
+		$this->assertSame( 'Subscription plan: Mjesečni klub › Name', $offered[ 'tutor:plan:' . $plan . '|tutor/plan_name' ] );
+		$this->assertArrayHasKey( 'tutor:plan:' . $plan . '|tutor/featured_text', $offered );
+		$this->assertArrayHasKey( 'tutor:plan:' . $plan . '|tutor/short_description', $offered );
+
+		$page    = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$checked = $this->check(
+			'post:' . $page,
+			static function () use ( $pricing ) {
+				apply_filters( 'do_shortcode_tag', $pricing, 'tutor_membership_pricing', array(), array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own filter.
+			}
+		);
+		$feature = $this->found( $checked, 'Svi budući' );
+		$this->assertSame( 'tutor:plan:' . $member, $feature['o'] );
+		$this->found( $checked, 'Cijeli voćnjak' );
+
+		$this->translate( 'tutor:plan:' . $plan, 'tutor/plan_name', 'Mjesečni klub', 'de', 'Monatsklub' );
+		$this->translate( 'tutor:plan:' . $plan, 'tutor/featured_text', 'Omiljeno', 'de', 'Beliebt' );
+		$this->translate( 'tutor:plan:' . $member, 'tutor/plan_name', 'Cijeli voćnjak', 'de', 'Ganzer Obstgarten' );
+		$this->translate( 'tutor:plan:' . $member, 'tutor/short_description', 'Svi tečajevi.', 'de', 'Alle Kurse.' );
+		$this->translate( $feature['o'], $feature['p'], 'Svi budući tečajevi', 'de', 'Alle künftigen Kurse' );
+
+		$this->show_in( 'de' );
+		$shown = apply_filters( 'tutor/course/single/entry-box/purchasable', $box, $ids['course'] ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound, WordPress.NamingConventions.ValidHookName.UseUnderscores -- The plugin's own hook, as it runs it.
+		$this->assertStringContainsString( "\n\t\t\t\t\tMonatsklub\n", $shown );
+		$this->assertStringContainsString( '<strong>9,00 €</strong>', $shown );
+		$shown = apply_filters( 'do_shortcode_tag', $pricing, 'tutor_membership_pricing', array(), array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own filter.
+		$this->assertSame( '<div class="tutor-membership-pricing-featured-badge"><svg></svg>Beliebt<svg></svg></div><h5 class="tutor-membership-pricing-title">Ganzer Obstgarten</h5><p class="tutor-short-description">Alle Kurse.</p><ul><li><span></span>Alle künftigen Kurse</li></ul>', $shown );
+		$this->assertSame( '<p>Cijeli voćnjak</p>', apply_filters( 'do_shortcode_tag', '<p>Cijeli voćnjak</p>', 'gallery', array(), array() ), 'Another shortcode prints as it is' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own filter.
+
+		$this->reset_state();
+		$this->assertSame( $pricing, apply_filters( 'do_shortcode_tag', $pricing, 'tutor_membership_pricing', array(), array() ), 'The original prints as stored' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own filter.
+
+		// A course's plan is translated by whoever manages the course, a membership by whoever manages
+		// the site.
+		$this->become( 'administrator' );
+		$this->assertTrue( swiftling_can_translate_object( 'tutor:plan:' . $plan ) );
+		$this->assertTrue( swiftling_can_translate_object( 'tutor:plan:' . $member ) );
+		add_role( 'swiftling_site_manager', 'Site manager', array( 'manage_options' => true ) );
+		$this->become( 'swiftling_site_manager' );
+		$this->assertFalse( swiftling_can_translate_object( 'tutor:plan:' . $plan ) );
+		$this->assertTrue( swiftling_can_translate_object( 'tutor:plan:' . $member ) );
+		remove_role( 'swiftling_site_manager' );
+	}
+
+	/**
+	 * The certificate page of Tutor LMS Pro prints the course of the certificate as stored, and so
+	 * does the certificate it draws, which the plugin asks for with Ajax from that page: in a language
+	 * both name the course in it.
+	 */
+	public function test_certificate_names_the_course_in_the_language() {
+		$ids = $this->course();
+		$this->check( 'post:' . $ids['course'], '__return_null' );
+		$this->translate( 'post:' . $ids['course'], 'field/post_title', 'Voćnjak', 'de', 'Obstgarten' );
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $ids['course'],
+				'comment_type'    => 'course_completed',
+				'comment_agent'   => 'TutorLMSPlugin',
+				'comment_content' => 'a1b2c3',
+			)
+		);
+		$_GET['cert_hash'] = 'a1b2c3';
+		$template          = WP_PLUGIN_DIR . '/tutor-pro/addons/tutor-certificate/templates/certificate.php';
+		$page              = static function () use ( $template ) {
+			ob_start();
+			do_action( 'tutor_load_template_from_custom_path_before', $template, array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The plugin's own hook, as it runs it.
+			echo '<h2>Voćnjak</h2><img alt="Voćnjak" src="c.jpg">';
+			do_action( 'tutor_load_template_from_custom_path_after', $template, array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The plugin's own hook, as it runs it.
+			return ob_get_clean();
+		};
+		$drawn             = function ( $course ) {
+			$_POST['course_id'] = (string) $course;
+			return $this->ajax_answer( 'tutor_generate_course_certificate', array( 'html' => '<div class="certificate-content"><h2>Voćnjak</h2></div>' ) )['html'];
+		};
+
+		$this->assertTrue( Registry::sendsForm( 'tutor_generate_course_certificate' ), 'The certificate is drawn in the language of its page' );
+		$this->show_in( 'de' );
+		$this->assertSame( '<h2>Obstgarten</h2><img alt="Obstgarten" src="c.jpg">', $page() );
+		$this->assertSame( '<div class="certificate-content"><h2>Obstgarten</h2></div>', $drawn( $ids['course'] ) );
+
+		$this->reset_state();
+		$this->assertSame( '<h2>Voćnjak</h2><img alt="Voćnjak" src="c.jpg">', $page(), 'The original prints as stored' );
+		$this->assertSame( '<div class="certificate-content"><h2>Voćnjak</h2></div>', $drawn( $ids['course'] ) );
+		unset( $_GET['cert_hash'], $_POST['course_id'] );
+	}
+
+	/**
+	 * Runs an action of admin-ajax.php as WordPress does, with the plugin's answer: the plugin answers
+	 * with wp_send_json_success(), its JSON, then the request ends, and PHP ends every buffer still
+	 * open. Returns the data of the answer as the browser gets it.
+	 *
+	 * @param string $action The action.
+	 * @param array  $data   The data the plugin answers with.
+	 * @return array
+	 */
+	private function ajax_answer( $action, $data ) {
+		$level = ob_get_level();
+		ob_start();
+		do_action( 'wp_ajax_' . $action ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The plugin's own action, as WordPress runs it.
+		echo wp_json_encode(
+			array(
+				'success' => true,
+				'data'    => $data,
+			)
+		);
+		while ( ob_get_level() > $level + 1 ) {
+			ob_end_flush();
+		}
+		return json_decode( ob_get_clean(), true )['data'];
+	}
+
+	/**
+	 * The calendar of Tutor LMS Pro asks with Ajax for what is due in a month: the assignments and the
+	 * live lessons of the student's courses, read from the database as stored, each with its course.
+	 * Asked from a page in a language, it names them in it; the original as stored.
+	 */
+	public function test_calendar_names_materials_in_the_language() {
+		$ids        = $this->course();
+		$assignment = $this->assignment( $ids );
+		$meet       = self::factory()->post->create(
+			array(
+				'post_type'    => 'tutor-google-meet',
+				'post_title'   => 'Berba uživo',
+				'post_content' => 'Usporedimo jabuke.',
+				'post_parent'  => $ids['topic'],
+			)
+		);
+		$this->become( 'administrator' );
+		foreach ( array( $ids['course'], $assignment, $meet ) as $post ) {
+			$this->check( 'post:' . $post, '__return_null' );
+		}
+		$this->translate( 'post:' . $ids['course'], 'field/post_title', 'Voćnjak', 'de', 'Obstgarten' );
+		$this->translate( 'post:' . $assignment, 'field/post_title', 'Nacrtajte voćnjak', 'de', 'Zeichnen Sie den Obstgarten' );
+		$this->translate( 'post:' . $meet, 'field/post_title', 'Berba uživo', 'de', 'Ernte live' );
+		$answer = function () use ( $ids, $assignment, $meet ) {
+			$course = array(
+				'ID'    => (string) $ids['course'],
+				'title' => 'Voćnjak',
+			);
+			return $this->ajax_answer(
+				'get_calendar_materials',
+				array(
+					'response' => array(
+						array(
+							'ID'          => (string) $assignment,
+							'post_title'  => 'Nacrtajte voćnjak',
+							'post_type'   => 'tutor_assignments',
+							'course_info' => $course,
+						),
+						array(
+							'ID'          => (string) $meet,
+							'post_title'  => 'Berba uživo',
+							'post_type'   => 'tutor-google-meet',
+							'course_info' => $course,
+						),
+					),
+					'overdue'  => 0,
+					'upcoming' => 2,
+				)
+			)['response'];
+		};
+
+		$this->assertTrue( Registry::sendsForm( 'get_calendar_materials' ), 'The calendar is asked for from its page' );
+		$this->show_in( 'de' );
+		$shown = $answer();
+		$this->assertSame( array( 'Zeichnen Sie den Obstgarten', 'Ernte live' ), array_column( $shown, 'post_title' ) );
+		$this->assertSame( 'Obstgarten', $shown[0]['course_info']['title'] );
+
+		$this->reset_state();
+		$shown = $answer();
+		$this->assertSame( array( 'Nacrtajte voćnjak', 'Berba uživo' ), array_column( $shown, 'post_title' ), 'The original as stored' );
+	}
+
+	/**
+	 * Tutor LMS Pro sends a visitor of a lesson to its course while a prerequisite course is not
+	 * completed, also an administrator. Both variants of a page check see the lesson; visitors are
+	 * still sent to the course.
+	 */
+	public function test_page_check_sees_a_lesson_behind_a_prerequisite() {
+		foreach ( array( 'probe', 'control' ) as $mode ) {
+			$this->reset_state();
+			$this->tutor->start( $mode, true );
+			$this->assertFalse( apply_filters( 'tutor_pro_prerequisites_redirect', true, 1, array( 2 ) ), $mode ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The plugin's own filter.
+			remove_all_filters( 'tutor_pro_prerequisites_redirect' );
+		}
+		$this->reset_state();
+		$this->tutor->start( 'translate', false );
+		$this->assertTrue( apply_filters( 'tutor_pro_prerequisites_redirect', true, 1, array( 2 ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The plugin's own filter.
+	}
 }

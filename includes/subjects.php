@@ -252,7 +252,10 @@ function swiftling_can_translate_subject( $subject ) {
 		return true;
 	}
 	if ( 'post' === $subject['kind'] ) {
-		return current_user_can( 'edit_post', $subject['post']->ID );
+		// A post a plugin guards with a right of its own: the right the plugin asks, as for each text
+		// of it, see swiftling_can_translate_object().
+		$can = \SwiftLing\Builders\Registry::canTranslate( 'post:' . $subject['post']->ID );
+		return null !== $can ? $can : current_user_can( 'edit_post', $subject['post']->ID );
 	}
 	if ( 'terms' === $subject['kind'] ) {
 		$taxonomy = get_taxonomy( substr( $subject['key'], 6 ) );

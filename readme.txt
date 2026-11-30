@@ -4,7 +4,7 @@ Tags: multilingual, translation, machine translation, language switcher, woocomm
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.23
+Stable tag: 1.0.24
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -31,7 +31,7 @@ SwiftLing finds the texts of a page as visitors see them, wherever they come fro
 * **Fields and images:** Advanced Custom Fields, options pages included, and another image for a language with its alt text.
 * **Theme and plugins:** the texts of your theme and plugins, and the settings of theirs that visitors read.
 * **Forms:** Contact Form 7, Forminator, Gravity Forms, Ninja Forms, Fluent Forms, WPForms and Formidable Forms: labels, choices, messages, errors and the email to the visitor, while the notification to you stays in your language.
-* **Shops and courses:** WooCommerce products (texts, images and the names of their attributes), and Tutor LMS and LearnPress courses with their quizzes. A student who types an answer in their language gets it graded as right.
+* **Shops and courses:** WooCommerce products (texts, images and the names of their attributes), and Tutor LMS (also with Tutor LMS Pro) and LearnPress courses with their quizzes. A student who types an answer in their language gets it graded as right.
 * **Events:** The Events Calendar, Events Manager, Event Organiser and My Calendar, with venues, organizers, categories and tickets, and the calendar's own words and addresses in each language.
 * **Bookings:** LatePoint, Amelia, Bookly, Simply Schedule Appointments and Booking Calendar: services, staff, the booking form and the emails to your customers in the language they booked in, while the emails to you and your staff stay in your language.
 * **Cookie banners:** Complianz, CookieYes, Cookie Notice, GDPR Cookie Compliance, Real Cookie Banner, Cookiebot and iubenda.
@@ -187,6 +187,13 @@ License: [MIT](https://opensource.org/licenses/MIT)
 Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons)
 
 == Changelog ==
+
+= 1.0.24 =
+* Tutor LMS Pro: assignments can be translated. Tutor LMS lets no role edit an assignment and decides itself who manages one, so the translation editor refused it even to an administrator. Now whoever manages the course translates its assignments, and students read their title and text in their language.
+* Tutor LMS Pro: Zoom and Google Meet lessons show their title and summary in the language of the page, in the lesson and in the course's sidebar. The translation editor could not check a page with such a lesson at all: its time zone, such as UTC, was taken for a text, and the page ended with an error. A time zone is now a setting, for every plugin.
+* Tutor LMS Pro: subscription plans and memberships are translated: the name, badge, short description and features, in the box where a course is bought and on the Pricing page. The plans of a course are offered in its translation editor.
+* Tutor LMS Pro: the certificate names the course in the language of its page, and so does the certificate drawn there. The calendar names assignments and their courses in the language of the page.
+* Tutor LMS Pro: a lesson of a course with a prerequisite can be translated, also before you completed the prerequisite yourself. Visitors are still sent to the course until they complete it.
 
 = 1.0.23 =
 * Events Manager: booking emails in the right language. The templates of the emails to the person who booked are on the Templates screen with the plugin's other settings. A booking keeps the language it was made in, and its emails are written in it, also those sent later from the admin, as when the booking is approved: the event, its dates, its location and the tickets. The email to the site's owner is written in the original, also about a booking made on a page in another language.
