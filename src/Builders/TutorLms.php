@@ -46,9 +46,23 @@ defined( 'ABSPATH' ) || exit;
  * - A course, its lessons and quizzes get no separate copy: a copy would have no topics, no lessons
  *   and no students. They are translated in place, see Builder::noCopyTypes().
  *
- * Checked against the code of Tutor LMS 4.2.0 (the free plugin), in tests/TutorLmsTest.php with
- * posts and rows of the same shape, and by hand on a site with the plugin. Assignments and
- * certificates are Tutor Pro and were not checked; nor were the emails of the plugin's shop.
+ * Tutor LMS Pro adds:
+ *
+ * - Assignments, which the plugin lets no role edit: it decides who manages one itself, and so
+ *   decides who may translate one, see canTranslate(). The learning area prints an assignment's
+ *   text straight from the post, as it prints a quiz's.
+ * - Zoom and Google Meet lessons, posts the learning area prints as it prints a lesson or a quiz.
+ * - Subscription plans, rows of its own tables, printed in the box where a course is bought and on
+ *   the Pricing page. Each is "tutor:plan:<ID>", with paths such as "tutor/plan_name", see
+ *   translatePlans(); the editor of a course offers the course's plans.
+ * - Certificates, whose page and drawing name the course as stored, see startCustomTemplate() and
+ *   startCertificate(); and the calendar, which gets what is due as stored, see startCalendar().
+ * - Prerequisites: a lesson of a course whose prerequisite the user has not completed sends them to
+ *   the course, also an administrator, so a page check would never see the lesson, see start().
+ *
+ * Checked against the code of Tutor LMS 4.2.0 and 4.2.3 with Tutor LMS Pro 4.2.3, in
+ * tests/TutorLmsTest.php with posts and rows of the same shape, and by hand on a site with the
+ * plugins. Not checked: the emails of the plugin's shop and of Tutor LMS Pro, the gradebook.
  */
 class TutorLms extends Builder {
 	/**
@@ -60,6 +74,44 @@ class TutorLms extends Builder {
 	 * Source of a text of a question or an answer, for its rule key.
 	 */
 	const SOURCE = 'tutor:quiz';
+
+	/**
+	 * Object key of a subscription plan of Tutor LMS Pro, before its ID, and source of its texts.
+	 */
+	const PLAN = 'tutor:plan';
+
+	/**
+	 * The texts of a subscription plan, as the plugin's table names them.
+	 */
+	const PLAN_FIELDS = array( 'plan_name', 'featured_text', 'short_description' );
+
+	/**
+	 * The post type of a course bundle of Tutor LMS Pro, which can be sold with plans of its own.
+	 */
+	const BUNDLE_TYPE = 'course-bundle';
+
+	/**
+	 * The shortcode of the Pricing page of Tutor LMS Pro, which lists the memberships.
+	 */
+	const PRICING_SHORTCODE = 'tutor_membership_pricing';
+
+	/**
+	 * The action of admin-ajax.php with which the certificate page of Tutor LMS Pro asks for the
+	 * certificate it draws.
+	 */
+	const CERTIFICATE_ACTION = 'tutor_generate_course_certificate';
+
+	/**
+	 * The action of admin-ajax.php with which the calendar of Tutor LMS Pro asks for a month.
+	 */
+	const CALENDAR_ACTION = 'get_calendar_materials';
+
+	/**
+	 * Subscription plans, once read: ID => the row, with the course or bundle of a plan of one.
+	 *
+	 * @var array<int, array>|null
+	 */
+	private $plans = null;
 
 	/**
 	 * The texts a display copy changed, by post ID: field => the text as stored and as shown.
@@ -154,6 +206,14 @@ class TutorLms extends Builder {
 		// After the plugin puts the course in the address of a lesson (1) and SwiftLing translates the
 		// lesson's own slug (5).
 		add_filter( 'post_type_link', array( $this, 'translateCourseSlug' ), 6, 2 );
+		// Tutor LMS Pro: after it prints its plans in the box (10).
+		add_filter( 'tutor/course/single/entry-box/purchasable', array( $this, 'translatePlans' ), 100 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The plugin's own filter.
+		add_filter( 'do_shortcode_tag', array( $this, 'translatePricing' ), 100, 2 );
+		add_action( 'tutor_load_template_from_custom_path_before', array( $this, 'startCustomTemplate' ), 10, 1 );
+		add_action( 'tutor_load_template_from_custom_path_after', array( $this, 'endCustomTemplate' ), 10, 1 );
+		// Before the plugin draws the certificate (10).
+		add_action( 'wp_ajax_' . self::CERTIFICATE_ACTION, array( $this, 'startCertificate' ), 1 );
+		add_action( 'wp_ajax_' . self::CALENDAR_ACTION, array( $this, 'startCalendar' ), 1 );
 	}
 
 	/**
@@ -170,7 +230,7 @@ class TutorLms extends Builder {
 		$locale = swiftling_link_locale();
 		$post   = get_post( $post );
 		$types  = $this->types();
-		if ( '' === $locale || ! is_string( $link ) || ! $post instanceof \WP_Post || ! in_array( $post->post_type, array( $types['lesson'], $types['quiz'], $types['assignment'] ), true ) || ! swiftling_has_slugs( $locale ) ) {
+		if ( '' === $locale || ! is_string( $link ) || ! $post instanceof \WP_Post || ! in_array( $post->post_type, array( $types['lesson'], $types['quiz'], $types['assignment'], $types['zoom'], $types['meet'] ), true ) || ! swiftling_has_slugs( $locale ) ) {
 			return $link;
 		}
 		$course = get_post( $this->courseOf( $post ) );
@@ -194,11 +254,17 @@ class TutorLms extends Builder {
 	 * Prepares a page check or a page in a language: the plugin's posts a query returns reach the
 	 * page as display copies, and none of them is saved with the texts it shows.
 	 *
+	 * Both variants of a page check see a lesson of a course with a prerequisite: Tutor LMS Pro sends
+	 * whoever has not completed the prerequisite to the course, also an administrator, and a page
+	 * check that is sent elsewhere fails. Visitors are still sent.
+	 *
 	 * @param string $mode  probe, control or translate.
 	 * @param bool   $probe Whether the request is a page check.
 	 */
 	public function start( string $mode, bool $probe ): void {
-		unset( $probe );
+		if ( $probe ) {
+			add_filter( 'tutor_pro_prerequisites_redirect', '__return_false', 100 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The plugin's own filter.
+		}
 		if ( 'control' === $mode ) {
 			return;
 		}
@@ -209,9 +275,9 @@ class TutorLms extends Builder {
 
 	/**
 	 * Returns the actions of admin-ajax.php the student's browser sends from a page of a course:
-	 * the quiz, given up or out of time, an answer checked at once, and the list of courses filtered.
-	 * The plugin starts and submits a quiz by sending the form to the page itself, which is in its
-	 * language already.
+	 * the quiz, given up or out of time, an answer checked at once, and the list of courses filtered;
+	 * and the certificate Tutor LMS Pro draws on its page and its calendar's month. The plugin starts
+	 * and submits a quiz by sending the form to the page itself, which is in its language already.
 	 *
 	 * @return string[]
 	 */
@@ -226,6 +292,8 @@ class TutorLms extends Builder {
 			'tutor_delete_course_from_cart',
 			'tutor_apply_coupon',
 			'tutor_get_checkout_html',
+			self::CERTIFICATE_ACTION,
+			self::CALENDAR_ACTION,
 		);
 	}
 
@@ -237,13 +305,14 @@ class TutorLms extends Builder {
 	 */
 	public function noCopyTypes(): array {
 		$types = $this->types();
-		return array( $types['course'], $types['lesson'], $types['quiz'], $types['assignment'] );
+		return array( $types['course'], $types['lesson'], $types['quiz'], $types['assignment'], $types['zoom'], $types['meet'] );
 	}
 
 	/**
-	 * Returns the plugin's post types by what they are, as the plugin names them.
+	 * Returns the plugin's post types by what they are, as the plugin names them; those of Tutor LMS
+	 * Pro's Zoom and Google Meet lessons as Pro 4.2.3 registers them.
 	 *
-	 * @return array{course: string, lesson: string, topic: string, quiz: string, announcement: string, assignment: string}
+	 * @return array{course: string, lesson: string, topic: string, quiz: string, announcement: string, assignment: string, zoom: string, meet: string}
 	 */
 	protected function types(): array {
 		if ( null !== $this->types ) {
@@ -260,6 +329,8 @@ class TutorLms extends Builder {
 			'quiz'         => $read( 'quiz_post_type', 'tutor_quiz' ),
 			'announcement' => $read( 'announcement_post_type', 'tutor_announcements' ),
 			'assignment'   => $read( 'assignment_post_type', 'tutor_assignments' ),
+			'zoom'         => 'tutor_zoom_meeting',
+			'meet'         => 'tutor-google-meet',
 		);
 		return $this->types;
 	}
@@ -294,9 +365,9 @@ class TutorLms extends Builder {
 	/**
 	 * Returns a post of the plugin with the texts it prints straight from the post in the mode of the
 	 * moment: in a language their translation, in a page check with markers. The title of every one;
-	 * the content of a topic (its summary), a quiz (its description) and an announcement, which the
-	 * plugin prints as stored. A course and a lesson show their content through the_content, which
-	 * translates it already, block by block.
+	 * the content of a topic (its summary), a quiz (its description), an announcement, an assignment
+	 * and a Zoom or Google Meet lesson (its summary), which the plugin prints as stored. A course and a lesson show
+	 * their content through the_content, which translates it already, block by block.
 	 *
 	 * The post itself, the one WordPress keeps, stays as stored. A copy is made once: its texts are no
 	 * longer the stored ones, so a copy given again comes back as it is.
@@ -312,7 +383,7 @@ class TutorLms extends Builder {
 		if ( is_string( $title ) && $title !== $post->post_title ) {
 			$changes['post_title'] = $title;
 		}
-		if ( in_array( $post->post_type, array( $types['topic'], $types['quiz'], $types['announcement'] ), true ) && '' !== $post->post_content && ! has_blocks( $post->post_content ) ) {
+		if ( in_array( $post->post_type, array( $types['topic'], $types['quiz'], $types['announcement'], $types['assignment'], $types['zoom'], $types['meet'] ), true ) && '' !== $post->post_content && ! has_blocks( $post->post_content ) ) {
 			$content = swiftling_translate_post_content( swiftling_post_owner( $post->ID ), $post->post_content );
 			if ( is_string( $content ) && $content !== $post->post_content ) {
 				$changes['post_content'] = $content;
@@ -717,6 +788,317 @@ class TutorLms extends Builder {
 	}
 
 	/**
+	 * Whether the current user may translate an assignment or a subscription plan of Tutor LMS Pro.
+	 *
+	 * The plugin gives no role the right to edit an assignment, and does not map it to WordPress's: it
+	 * lets whoever manages the assignment's course edit it, an administrator or an instructor of the
+	 * course. A plan of a course or a bundle is edited with the course; a membership plan in the
+	 * plugin's settings.
+	 *
+	 * @param string $owner Object key.
+	 * @return bool|null Null for every other object.
+	 */
+	public function canTranslate( string $owner ): ?bool {
+		if ( 1 === preg_match( '/^' . preg_quote( self::PLAN, '/' ) . ':(\d+)$/', $owner, $found ) ) {
+			$plan = $this->plans()[ (int) $found[1] ] ?? null;
+			if ( $plan && $plan['object_id'] ) {
+				return $this->userCanManage( 'course', (int) $plan['object_id'] );
+			}
+			return current_user_can( 'manage_options' );
+		}
+		if ( 0 === strpos( $owner, 'post:' ) && get_post_type( (int) substr( $owner, 5 ) ) === $this->types()['assignment'] ) {
+			return $this->userCanManage( 'assignment', (int) substr( $owner, 5 ) );
+		}
+		return null;
+	}
+
+	/**
+	 * Whether the current user manages a course's content as the plugin decides it.
+	 *
+	 * @param string $content What the content is, as the plugin names it: course, assignment.
+	 * @param int    $object_id Its ID.
+	 */
+	protected function userCanManage( string $content, int $object_id ): bool {
+		return function_exists( 'tutor_utils' ) && method_exists( tutor_utils(), 'can_user_manage' ) && (bool) tutor_utils()->can_user_manage( $content, $object_id );
+	}
+
+	/**
+	 * Returns the subscription plans of Tutor LMS Pro, read once: by ID, each row with the course or
+	 * bundle it belongs to (object_id, 0 for a membership).
+	 *
+	 * @return array<int, array>
+	 */
+	protected function plans(): array {
+		if ( null !== $this->plans ) {
+			return $this->plans;
+		}
+		global $wpdb;
+		$this->plans = array();
+		$table       = $wpdb->prefix . 'tutor_subscription_plans';
+		$items       = $wpdb->prefix . 'tutor_subscription_plan_items';
+		if ( ! $this->hasTable( $table ) || ! $this->hasTable( $items ) ) {
+			return $this->plans;
+		}
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The plugin's own tables, read once a request.
+		$rows    = $wpdb->get_results( $wpdb->prepare( 'SELECT id, plan_type, plan_name, short_description, description, featured_text FROM %i ORDER BY id', $table ), ARRAY_A );
+		$objects = $wpdb->get_results( $wpdb->prepare( "SELECT plan_id, object_id FROM %i WHERE object_name IN ( 'course', 'bundle' ) ORDER BY id", $items ), ARRAY_A );
+		// phpcs:enable
+		$owners = array();
+		foreach ( (array) $objects as $object ) {
+			$owners[ (int) $object['plan_id'] ] = $owners[ (int) $object['plan_id'] ] ?? (int) $object['object_id'];
+		}
+		foreach ( (array) $rows as $row ) {
+			$row['object_id']                = $owners[ (int) $row['id'] ] ?? 0;
+			$this->plans[ (int) $row['id'] ] = $row;
+		}
+		return $this->plans;
+	}
+
+	/**
+	 * Returns the texts of a subscription plan as stored, by path: its name, badge and short
+	 * description, and the features of a membership, which the plugin keeps as JSON in its
+	 * description, each "tutor/feature/<number>".
+	 *
+	 * @param array $plan A row of plans().
+	 * @return array<string, string>
+	 */
+	private static function planTexts( array $plan ): array {
+		$texts = array();
+		foreach ( self::PLAN_FIELDS as $field ) {
+			if ( is_string( $plan[ $field ] ?? null ) && '' !== trim( $plan[ $field ] ) ) {
+				$texts[ self::BASE . '/' . $field ] = $plan[ $field ];
+			}
+		}
+		$features = is_string( $plan['description'] ?? null ) ? json_decode( $plan['description'] ) : null;
+		foreach ( is_array( $features ) ? $features : array() as $index => $feature ) {
+			if ( is_object( $feature ) && is_string( $feature->content ?? null ) && '' !== trim( $feature->content ) ) {
+				$texts[ self::BASE . '/feature/' . ( $index + 1 ) ] = $feature->content;
+			}
+		}
+		return $texts;
+	}
+
+	/**
+	 * Returns a text of a subscription plan in the mode of the moment.
+	 *
+	 * @param int    $id   Plan ID.
+	 * @param string $path Path of the text, see planTexts().
+	 * @param string $text The text, as stored.
+	 */
+	private function planText( int $id, string $path, string $text ): string {
+		$shown = swiftling_transform_text( self::PLAN . ':' . $id, $path, self::PLAN, $text );
+		return is_string( $shown ) ? $shown : $text;
+	}
+
+	/**
+	 * Returns HTML with every text that is a text of a subscription plan in the mode of the moment:
+	 * the plugin reads its plans from its tables and prints them as stored.
+	 *
+	 * @param string $html The HTML.
+	 */
+	public function translatePlanTexts( string $html ): string {
+		if ( '' === $html || ! in_array( swiftling_mode(), array( 'probe', 'translate' ), true ) ) {
+			return $html;
+		}
+		$known = array();
+		foreach ( $this->plans() as $id => $plan ) {
+			foreach ( self::planTexts( $plan ) as $path => $text ) {
+				$known[ trim( $text ) ] = array( $id, $path, $text );
+			}
+		}
+		if ( ! $known ) {
+			return $html;
+		}
+		return HtmlTexts::translate(
+			$html,
+			function ( $text ) use ( $known ) {
+				$plain = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+				return isset( $known[ $plain ] ) ? esc_html( $this->planText( $known[ $plain ][0], $known[ $plain ][1], $known[ $plain ][2] ) ) : $text;
+			}
+		);
+	}
+
+	/**
+	 * Returns the box where a course is bought with the texts of the subscription plans in it in the
+	 * mode of the moment.
+	 *
+	 * @param mixed $html The box.
+	 * @return mixed
+	 */
+	public function translatePlans( $html ) {
+		return is_string( $html ) ? $this->translatePlanTexts( $html ) : $html;
+	}
+
+	/**
+	 * Returns what the Pricing page's shortcode printed with the texts of the memberships in the mode
+	 * of the moment.
+	 *
+	 * @param mixed $html The shortcode's output.
+	 * @param mixed $tag  The shortcode.
+	 * @return mixed
+	 */
+	public function translatePricing( $html, $tag = '' ) {
+		return self::PRICING_SHORTCODE === $tag && is_string( $html ) ? $this->translatePlanTexts( $html ) : $html;
+	}
+
+	/**
+	 * Starts to catch what the certificate page of Tutor LMS Pro prints, in a language: it names the
+	 * course of the certificate as stored. Tutor LMS Pro loads its templates from its own folders,
+	 * see endCustomTemplate().
+	 *
+	 * @param mixed $template Path of the template.
+	 */
+	public function startCustomTemplate( $template ): void {
+		if ( 'translate' !== swiftling_mode() || ! is_string( $template ) || ! self::isCertificatePage( $template ) ) {
+			return;
+		}
+		$course = $this->certificateCourse();
+		if ( ! $course ) {
+			return;
+		}
+		ob_start(
+			function ( $html ) use ( $course ) {
+				return is_string( $html ) ? $this->translateCourseName( $html, $course ) : $html;
+			}
+		);
+		$this->buffers[] = array( $template, ob_get_level() );
+	}
+
+	/**
+	 * Ends the buffer startCustomTemplate() started, as endTemplate() does.
+	 *
+	 * @param mixed $template Path of the template.
+	 */
+	public function endCustomTemplate( $template ): void {
+		$this->endTemplate( $template );
+	}
+
+	/**
+	 * Whether a template of Tutor LMS Pro is its certificate page.
+	 *
+	 * @param string $template Path of the template.
+	 */
+	private static function isCertificatePage( string $template ): bool {
+		return '/tutor-certificate/templates/certificate.php' === substr( str_replace( '\\', '/', $template ), -44 );
+	}
+
+	/**
+	 * Returns the course of the certificate the page shows, by the certificate's hash in its address,
+	 * as the plugin finds it: the course's completion.
+	 */
+	protected function certificateCourse(): int {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only which certificate the page shows; the plugin checks it.
+		$hash = isset( $_GET['cert_hash'] ) ? sanitize_text_field( wp_unslash( $_GET['cert_hash'] ) ) : '';
+		if ( '' === $hash ) {
+			return 0;
+		}
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read as the plugin reads it, once on its page.
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT comment_post_ID FROM {$wpdb->comments} WHERE comment_agent = %s AND comment_type = %s AND comment_content = %s", 'TutorLMSPlugin', 'course_completed', $hash ) );
+	}
+
+	/**
+	 * Starts to catch the certificate Tutor LMS Pro draws on its page in a language, which names the
+	 * course as stored, see catchAnswer().
+	 */
+	public function startCertificate(): void {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only which course; the plugin checks the request.
+		$course = isset( $_POST['course_id'] ) ? absint( wp_unslash( $_POST['course_id'] ) ) : 0;
+		if ( ! $course ) {
+			return;
+		}
+		$this->catchAnswer(
+			function ( array $data ) use ( $course ): array {
+				if ( is_string( $data['html'] ?? null ) ) {
+					$data['html'] = $this->translateCourseName( $data['html'], $course );
+				}
+				return $data;
+			}
+		);
+	}
+
+	/**
+	 * Starts to catch what the calendar of Tutor LMS Pro gets for a month in a language: the
+	 * assignments, lessons, quizzes and live lessons of the student's courses, which the plugin reads
+	 * from the database as stored, each with the course it belongs to. See catchAnswer().
+	 */
+	public function startCalendar(): void {
+		$this->catchAnswer(
+			function ( array $data ): array {
+				foreach ( is_array( $data['response'] ?? null ) ? $data['response'] : array() as $index => $item ) {
+					$data['response'][ $index ] = is_array( $item ) ? $this->translateCalendarItem( $item ) : $item;
+				}
+				return $data;
+			}
+		);
+	}
+
+	/**
+	 * Returns a material of the calendar with its title and text, and the title of its course, in the
+	 * language of the page.
+	 *
+	 * @param array $item The material, as the plugin answers with it.
+	 */
+	private function translateCalendarItem( array $item ): array {
+		$post = isset( $item['ID'] ) ? get_post( (int) $item['ID'] ) : null;
+		if ( $this->isTutorPost( $post ) ) {
+			$copy = $this->displayCopy( $post );
+			foreach ( array( 'post_title', 'post_content' ) as $field ) {
+				if ( isset( $item[ $field ] ) && $item[ $field ] === $post->$field ) {
+					$item[ $field ] = $copy->$field;
+				}
+			}
+		}
+		$course = is_array( $item['course_info'] ?? null ) ? (int) ( $item['course_info']['ID'] ?? 0 ) : 0;
+		if ( $course && is_string( $item['course_info']['title'] ?? null ) ) {
+			$title = swiftling_filter_title( $item['course_info']['title'], $course );
+			if ( is_string( $title ) ) {
+				$item['course_info']['title'] = $title;
+			}
+		}
+		return $item;
+	}
+
+	/**
+	 * Catches the answer an Ajax action of the plugin sends in a language, as JSON before it ends the
+	 * request: PHP ends the buffer then, and its data goes out as the callback returns it.
+	 *
+	 * @param callable $translate Takes the data of the answer and returns it translated.
+	 */
+	private function catchAnswer( callable $translate ): void {
+		if ( 'translate' !== swiftling_mode() ) {
+			return;
+		}
+		ob_start(
+			static function ( $json ) use ( $translate ) {
+				$answer = is_string( $json ) ? json_decode( $json, true ) : null;
+				if ( ! is_array( $answer ) || ! is_array( $answer['data'] ?? null ) ) {
+					return $json;
+				}
+				$answer['data'] = $translate( $answer['data'] );
+				$encoded        = wp_json_encode( $answer );
+				return is_string( $encoded ) ? $encoded : $json;
+			}
+		);
+	}
+
+	/**
+	 * Returns HTML with the name of a course, where it is a whole text or an attribute, in the language
+	 * of the page.
+	 *
+	 * @param string $html   The HTML.
+	 * @param int    $course Course ID.
+	 */
+	public function translateCourseName( string $html, int $course ): string {
+		$original = (string) get_post_field( 'post_title', $course, 'raw' );
+		$shown    = swiftling_filter_title( $original, $course );
+		if ( '' === trim( $original ) || ! is_string( $shown ) || $shown === $original ) {
+			return $html;
+		}
+		return self::replaceText( $html, $original, $shown );
+	}
+
+	/**
 	 * Starts to catch what one of the plugin's templates prints when the template reads texts from
 	 * the plugin's tables itself, past any variable: a question of the review of an attempt, which
 	 * reads its answers, and the cart and the checkout, which read the courses in them; the page of
@@ -797,11 +1179,7 @@ class TutorLms extends Builder {
 	 */
 	public function translateCourseNames( string $html ): string {
 		foreach ( $this->shopCourses() as $course ) {
-			$original = (string) get_post_field( 'post_title', $course, 'raw' );
-			$shown    = swiftling_filter_title( $original, $course );
-			if ( '' !== trim( $original ) && is_string( $shown ) && $shown !== $original ) {
-				$html = self::replaceText( $html, $original, $shown );
-			}
+			$html = $this->translateCourseName( $html, $course );
 		}
 		return $html;
 	}
@@ -940,9 +1318,10 @@ class TutorLms extends Builder {
 
 	/**
 	 * Returns the texts a course or a quiz keeps outside its page, for its editor: of a course, the
-	 * titles and summaries of its topics and its announcements, posts no visitor opens; of a quiz, its
-	 * description and its questions with their answers, which the quiz shows only once a student
-	 * starts it. Each text is read as a page in a language reads it, so its object and path are the
+	 * titles and summaries of its topics and its announcements, posts no visitor opens, and the texts
+	 * of its subscription plans, which its page shows only to who has not bought it; of a bundle of
+	 * Tutor LMS Pro, those of its plans; of a quiz, its description and its questions with their
+	 * answers, which the quiz shows only once a student starts it. Each text is read as a page in a language reads it, so its object and path are the
 	 * ones translated there.
 	 *
 	 * @param array $subject Subject, see swiftling_subject().
@@ -953,6 +1332,22 @@ class TutorLms extends Builder {
 			return array();
 		}
 		$types = $this->types();
+		$plans = array();
+		foreach ( $this->plans() as $id => $plan ) {
+			if ( $plan['object_id'] === (int) $post->ID ) {
+				$plans[ $id ] = $plan;
+			}
+		}
+		$read_plans = function () use ( $plans ): void {
+			foreach ( $plans as $id => $plan ) {
+				foreach ( self::planTexts( $plan ) as $path => $text ) {
+					$this->planText( $id, $path, $text );
+				}
+			}
+		};
+		if ( self::BUNDLE_TYPE === $post->post_type ) {
+			return $this->collect( $read_plans );
+		}
 		if ( $types['course'] === $post->post_type ) {
 			$children = get_posts(
 				array(
@@ -968,10 +1363,11 @@ class TutorLms extends Builder {
 				)
 			);
 			return $this->collect(
-				function () use ( $children ): void {
+				function () use ( $children, $read_plans ): void {
 					foreach ( $children as $child ) {
 						$this->displayCopy( $child );
 					}
+					$read_plans();
 				}
 			);
 		}
@@ -1013,15 +1409,21 @@ class TutorLms extends Builder {
 	}
 
 	/**
-	 * Declares the texts of a quiz's questions and answers as text: one word, as an answer "Plum",
-	 * is one.
+	 * Declares the texts of a quiz's questions and answers, and of a subscription plan, as text: one
+	 * word, as an answer "Plum" or a plan "Monthly", is one.
 	 *
 	 * @param string $owner Object key of the value.
 	 * @param string $path  Path of the value inside its object.
 	 * @return bool|null Null for everything else.
 	 */
 	public function fieldHoldsText( string $owner, string $path ): ?bool {
-		if ( 0 !== strpos( $path, self::BASE . '/' ) || 0 !== strpos( $owner, 'post:' ) ) {
+		if ( 0 !== strpos( $path, self::BASE . '/' ) ) {
+			return null;
+		}
+		if ( 0 === strpos( $owner, self::PLAN . ':' ) ) {
+			return true;
+		}
+		if ( 0 !== strpos( $owner, 'post:' ) ) {
 			return null;
 		}
 		$quiz = $this->types()['quiz'];
@@ -1037,6 +1439,9 @@ class TutorLms extends Builder {
 	 * @return string Empty when the value is none of these.
 	 */
 	public function fieldLabel( string $owner, string $path ): string {
+		if ( 0 === strpos( $owner, self::PLAN . ':' ) ) {
+			return $this->planLabel( (int) substr( $owner, strlen( self::PLAN ) + 1 ), $path );
+		}
 		if ( 0 !== strpos( $owner, 'post:' ) ) {
 			return '';
 		}
@@ -1044,6 +1449,9 @@ class TutorLms extends Builder {
 		$types = $this->types();
 		if ( ! $post instanceof \WP_Post ) {
 			return '';
+		}
+		if ( in_array( $post->post_type, array( $types['zoom'], $types['meet'] ), true ) && 0 === strpos( $path, 'field/post_content' ) ) {
+			return __( 'Summary', 'swiftling' );
 		}
 
 		if ( in_array( $post->post_type, array( $types['topic'], $types['announcement'] ), true ) && 0 === strpos( $path, 'field/' ) ) {
@@ -1084,6 +1492,30 @@ class TutorLms extends Builder {
 			return $question . ' › ' . $what;
 		}
 		return '';
+	}
+
+	/**
+	 * Returns what the editor calls a text of a subscription plan, such as
+	 * "Subscription plan: Monthly › Name".
+	 *
+	 * @param int    $id   Plan ID.
+	 * @param string $path Path of the text, see planTexts().
+	 */
+	private function planLabel( int $id, string $path ): string {
+		$plan  = $this->plans()[ $id ] ?? null;
+		$names = array(
+			self::BASE . '/plan_name'         => __( 'Name', 'swiftling' ),
+			self::BASE . '/featured_text'     => __( 'Badge', 'swiftling' ),
+			self::BASE . '/short_description' => __( 'Short description', 'swiftling' ),
+		);
+		if ( 1 === preg_match( '~^' . self::BASE . '/feature/(\d+)$~', $path, $found ) ) {
+			/* translators: %d: number of a feature of a membership plan, counted from one. */
+			$part = sprintf( __( 'Feature %d', 'swiftling' ), (int) $found[1] );
+		} else {
+			$part = $names[ $path ] ?? $path;
+		}
+		/* translators: %s: name of a subscription plan, e.g. Monthly. */
+		return sprintf( __( 'Subscription plan: %s', 'swiftling' ), $plan ? $plan['plan_name'] : (string) $id ) . ' › ' . $part;
 	}
 
 	/**
