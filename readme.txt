@@ -4,7 +4,7 @@ Tags: multilingual, translation, machine translation, language switcher, woocomm
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.24
+Stable tag: 1.0.25
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -28,7 +28,7 @@ SwiftLing finds the texts of a page as visitors see them, wherever they come fro
 * **Content:** pages, posts and custom post types (titles, content, excerpts and fields), the block editor with its templates, patterns and template parts, and categories, tags and other taxonomies with their addresses.
 * **Menus:** a label of their own for each language, and items shown only in some languages.
 * **Page builders:** Elementor and Bricks with their templates and components, and Beaver Builder, Breakdance, Brizy and Avada.
-* **Fields and images:** Advanced Custom Fields, options pages included, and another image for a language with its alt text.
+* **Fields and images:** Advanced Custom Fields, options pages included, ACPT (Advanced Custom Post Types), and another image for a language with its alt text.
 * **Theme and plugins:** the texts of your theme and plugins, and the settings of theirs that visitors read.
 * **Forms:** Contact Form 7, Forminator, Gravity Forms, Ninja Forms, Fluent Forms, WPForms and Formidable Forms: labels, choices, messages, errors and the email to the visitor, while the notification to you stays in your language.
 * **Shops and courses:** WooCommerce products (texts, images and the names of their attributes), and Tutor LMS (also with Tutor LMS Pro) and LearnPress courses with their quizzes. A student who types an answer in their language gets it graded as right.
@@ -187,6 +187,10 @@ License: [MIT](https://opensource.org/licenses/MIT)
 Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons)
 
 == Changelog ==
+
+= 1.0.25 =
+* Bricks: the fields a template shows are offered in the translation editor. A page check marked the conditions of Bricks templates as texts, so a "Single" template set for a post type did not show in the checked page, and the custom fields it shows, such as a member's role or quote, were never offered. A template's settings are never treated as text now.
+* ACPT (Advanced Custom Post Types): the text fields of posts and terms are translated, and the translation editor lists them with their box and label, also when the page does not show them. A choice, a number or a date is left as it is. The translation editor could not check a page that shows a field with ACPT's shortcode: the type ACPT keeps beside every value, such as "Text", was taken for a text, and the page ended with an error.
 
 = 1.0.24 =
 * Tutor LMS Pro: assignments can be translated. Tutor LMS lets no role edit an assignment and decides itself who manages one, so the translation editor refused it even to an administrator. Now whoever manages the course translates its assignments, and students read their title and text in their language.
