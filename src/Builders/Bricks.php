@@ -26,7 +26,9 @@ defined( 'ABSPATH' ) || exit;
  *   texts and saved them over the original.
  * - Which fields hold text, from the type Bricks declares for each control, see fieldHoldsText(): a
  *   short text in lowercase is found, as " for you" after an animated headline, and a style, a CSS
- *   class or executable code is never marked.
+ *   class or executable code is never marked. The settings of a template are no text either: a
+ *   marked condition kept a "Single" template off the checked page, and with it the fields of the
+ *   post it shows.
  * - Texts that show only after a visitor sends a form, which the editor lists, see listTexts().
  * - Which templates are the header and the footer, see sitePart(), and where a page's content is
  *   while a page check runs: Bricks prints it without the_content.
@@ -90,6 +92,14 @@ class Bricks extends Builder {
 	 * A unit of a countdown, such as %D in "%D days", which its script replaces.
 	 */
 	private const COUNTDOWN_UNITS = '~(?<![%\w])%[DHMSdhms](?!\w)~';
+
+	/**
+	 * The post meta in which Bricks keeps the settings of a template: where it applies, its preview
+	 * and its layout. No text a visitor reads; Bricks compares the conditions with fixed strings
+	 * (Database::get_template_data() in includes/database.php), so a marked value would keep a
+	 * template off the page a check renders.
+	 */
+	private const TEMPLATE_SETTINGS = '_bricks_template_settings';
 
 	/**
 	 * Elements of posts by post, meta key and element ID, as stored.
@@ -207,7 +217,7 @@ class Bricks extends Builder {
 	 * @return mixed
 	 */
 	public function printPopupsInPage( $check, $object_id, $meta_key, $single ) {
-		if ( $this->reading || '_bricks_template_settings' !== $meta_key || ! $single || 'bricks_template' !== get_post_type( (int) $object_id ) ) {
+		if ( $this->reading || self::TEMPLATE_SETTINGS !== $meta_key || ! $single || 'bricks_template' !== get_post_type( (int) $object_id ) ) {
 			return $check;
 		}
 		if ( null === $check ) {
@@ -325,6 +335,9 @@ class Bricks extends Builder {
 	 * @param string $path  Path of the value inside its object.
 	 */
 	public function fieldHoldsText( string $owner, string $path ): ?bool {
+		if ( 0 === strpos( $owner, 'post:' ) && ( 'meta/' . self::TEMPLATE_SETTINGS === $path || 0 === strpos( $path, 'meta/' . self::TEMPLATE_SETTINGS . '/' ) ) ) {
+			return false;
+		}
 		$field = $this->field( $owner, $path );
 		return null === $field ? null : $field['text'];
 	}
