@@ -4,7 +4,7 @@ Tags: multilingual, translation, machine translation, language switcher, woocomm
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.25
+Stable tag: 1.0.26
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -187,6 +187,10 @@ License: [MIT](https://opensource.org/licenses/MIT)
 Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons)
 
 == Changelog ==
+
+= 1.0.26 =
+* Simply Schedule Appointments, paid editions: the fields of the booking form are translated, with their names, help texts and options. So are the consents to text messages and to the newsletter, the refund policy, the names of resource groups and resources, and the names and descriptions of the ways to pay. An option a customer chooses on a page in another language is kept as the original, also when they change the booking from the link in their email, so you and your staff see one value; the customer reads it in their language in the form and in their email.
+* Simply Schedule Appointments: a text message to the customer goes out in the language they booked in, written from the translation of its template. Text messages to customers were taken for messages to the staff and were not offered for translation.
 
 = 1.0.25 =
 * Bricks: the fields a template shows are offered in the translation editor. A page check marked the conditions of Bricks templates as texts, so a "Single" template set for a post type did not show in the checked page, and the custom fields it shows, such as a member's role or quote, were never offered. A template's settings are never treated as text now.

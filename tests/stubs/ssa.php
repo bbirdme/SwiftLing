@@ -78,6 +78,21 @@ class SwiftLing_Test_Ssa_Types {
 	public function query() {
 		return $this->types;
 	}
+
+	/**
+	 * Returns a type by its ID, as the plugin keeps it, or an empty array.
+	 *
+	 * @param int $id The type's ID.
+	 * @return array
+	 */
+	public function get( $id ) {
+		foreach ( $this->types as $type ) {
+			if ( (int) $type['id'] === (int) $id ) {
+				return $type;
+			}
+		}
+		return array();
+	}
 }
 
 if ( ! function_exists( 'ssa' ) ) {
