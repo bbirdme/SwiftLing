@@ -391,6 +391,45 @@ class BricksTest extends TestCase {
 	}
 
 	/**
+	 * Bricks applies a template where its conditions match, comparing the stored values with fixed
+	 * strings (Database::get_template_data() and Helpers::get_template_conditions() in Bricks 2.4.4).
+	 * A page check marked those values as possible texts, so on a post of a type with a "Single"
+	 * template Bricks found no condition that matched and showed the post without its template, and
+	 * the check never saw the fields the template shows. Measured in Bricks 2.4.4 with ACPT Lite 2.1.4:
+	 * a member's role, instruments and quote, shown through {cf_…} tags, were not offered until the
+	 * template's settings reached Bricks unmarked. The settings of a template hold no text a visitor
+	 * reads, so a page check reads them as they are.
+	 */
+	public function test_page_check_leaves_template_conditions_alone() {
+		$settings = array(
+			'templateConditions'  => array(
+				array(
+					'id'       => 'm1',
+					'main'     => 'postType',
+					'postType' => array( 'sf_member' ),
+				),
+			),
+			'templatePreviewType' => 'single',
+			'headerPosition'      => 'Top of the page',
+		);
+		$template = self::factory()->post->create( array( 'post_type' => 'bricks_template' ) );
+		update_post_meta( $template, '_bricks_template_settings', $settings );
+
+		$read   = null;
+		$leaves = $this->probe(
+			static function () use ( $template, &$read ) {
+				$read = get_post_meta( $template, '_bricks_template_settings', true );
+			}
+		);
+
+		$this->assertSame( 'postType', $read['templateConditions'][0]['main'], 'Bricks compares the condition with "postType"' );
+		$this->assertSame( $settings, $read, 'Every setting as stored, also one that looks like a sentence' );
+		$this->assertSame( array(), array_values( array_filter( $leaves, static fn( $leaf ) => 'post:' . $template === $leaf['o'] ) ), 'No value of the template settings is a candidate text' );
+		$this->assertFalse( Registry::fieldHoldsText( 'post:' . $template, 'meta/_bricks_template_settings/templateConditions/#m1/main' ) );
+		$this->assertNull( Registry::fieldHoldsText( 'post:' . $template, 'meta/_bricks_page_content_2/#aaaaaa/settings/text' ), 'The template\'s elements stay with the probe' );
+	}
+
+	/**
 	 * A form's messages and emails show only after a visitor sends it, so no page check sees them.
 	 * The editor of the page lists them, with the names Bricks gives the fields; texts of actions
 	 * the form does not use, settings and texts the page shows are left out.
