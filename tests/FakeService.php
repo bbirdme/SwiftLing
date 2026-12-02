@@ -38,6 +38,14 @@ class FakeService extends Service {
 	public static $unsupported = array();
 
 	/**
+	 * Whether the service drops the spaces at the start and end of each translation, as Google's
+	 * answer loses them once it is read as plain text.
+	 *
+	 * @var bool
+	 */
+	public static $trims = false;
+
+	/**
 	 * What the next translation fails with, as a service refusing a key: nothing when null.
 	 *
 	 * @var \WP_Error|null
@@ -137,7 +145,7 @@ class FakeService extends Service {
 		$translations    = array();
 		$characters      = 0;
 		foreach ( $items as $key => $item ) {
-			$translations[ $key ] = mb_strtoupper( $item['text'] );
+			$translations[ $key ] = self::$trims ? trim( mb_strtoupper( $item['text'] ) ) : mb_strtoupper( $item['text'] );
 			$characters          += mb_strlen( $item['text'] );
 		}
 		return array(
@@ -171,6 +179,7 @@ class FakeService extends Service {
 		self::$sent        = array();
 		self::$languages   = array();
 		self::$unsupported = array();
+		self::$trims       = false;
 		self::$failure     = null;
 		self::$stopped     = '';
 		self::$models      = array();
