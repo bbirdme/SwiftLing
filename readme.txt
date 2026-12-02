@@ -4,7 +4,7 @@ Tags: multilingual, translation, machine translation, language switcher, woocomm
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.27
+Stable tag: 1.0.28
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -187,6 +187,9 @@ License: [MIT](https://opensource.org/licenses/MIT)
 Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons)
 
 == Changelog ==
+
+= 1.0.28 =
+* TablePress: a changed translation of a table shows at once. TablePress keeps a table's HTML for visitors who are not signed in for a day, and they kept seeing the translation from before; SwiftLing now clears that copy of the table when one of its translations is saved.
 
 = 1.0.27 =
 * ElementsKit, Lite and Pro: a mega menu panel set to load on demand comes in the language of the page; it came in the original. The login and register widgets set to hide their form from signed-in visitors now have the texts of their form offered in the translation editor. The code of a Coupon Code widget is never offered as a text, so machine translation cannot change the code a visitor copies.
