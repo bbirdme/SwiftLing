@@ -296,6 +296,59 @@ class SegmenterTest extends TestCase {
 	}
 
 	/**
+	 * A text from code that names a shortcode the site registers, as a plugin's note "or just the
+	 * [ekit_site_title] shortcode", is one text in a page check: it is translated whole, as every
+	 * text from code is, and the list of the page names it once, with its text domain. Translated, the
+	 * page shows the translation.
+	 */
+	public function test_text_from_code_with_a_shortcode_stays_whole() {
+		add_shortcode( 'zz_site_title', '__return_empty_string' );
+		$text   = 'Apply the link to the [zz_site_title] shortcode only';
+		$path   = swiftling_string_path( array( 't' => $text ) );
+		$leaves = $this->probe(
+			static function () use ( $text ) {
+				__( $text, 'zz-addons' ); // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText, WordPress.WP.I18n.TextDomainMismatch -- A plugin's text, as the plugin writes it.
+			}
+		);
+		$this->assertSame(
+			array(
+				array(
+					'o' => 'gettext:zz-addons',
+					'p' => $path,
+					'v' => $text,
+					'g' => 'zz-addons',
+				),
+			),
+			array_values(
+				array_map(
+					static function ( $leaf ) {
+						return array(
+							'o' => $leaf['o'] ?? null,
+							'p' => $leaf['p'] ?? null,
+							'v' => $leaf['v'] ?? null,
+							'g' => $leaf['g']['d'] ?? null,
+						);
+					},
+					$leaves
+				)
+			)
+		);
+
+		$page = self::factory()->post->create();
+		$this->check(
+			'post:' . $page,
+			static function () use ( $text ) {
+				__( $text, 'zz-addons' ); // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText, WordPress.WP.I18n.TextDomainMismatch -- As above.
+			},
+			array( $path => 'text' )
+		);
+		$this->translate( 'gettext:zz-addons', $path, $text, 'de', 'Den Link nur auf den Shortcode [zz_site_title] anwenden' );
+		$this->show_in( 'de' );
+		$this->assertSame( 'Den Link nur auf den Shortcode [zz_site_title] anwenden', __( $text, 'zz-addons' ) ); // phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText, WordPress.WP.I18n.TextDomainMismatch -- As above.
+		remove_shortcode( 'zz_site_title' );
+	}
+
+	/**
 	 * A shortcode the site does not register is just text.
 	 */
 	public function test_walk_unregistered_shortcode() {
