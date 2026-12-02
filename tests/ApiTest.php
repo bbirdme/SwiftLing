@@ -487,6 +487,46 @@ class ApiTest extends TestCase {
 	}
 
 	/**
+	 * A translation keeps the spaces at the start and end of its original, also from a service that
+	 * drops them: "Copyright © " runs on into the year a widget prints after it. A text without such
+	 * spaces gets none.
+	 */
+	public function test_machine_translation_keeps_the_spaces_at_the_ends() {
+		FakeService::connect();
+		self::reset_static( \SwiftLing\Translation\Services::class, 'services' );
+		// The page check that lets the page's texts be sent.
+		swiftling_machine_translate_subject( $this->key, 'de' );
+		FakeService::$trims = true;
+
+		$title    = $this->place( 'field/post_title', 'Kontakt' );
+		$subtitle = $this->place( 'meta/subtitle', '<h2>Javite nam se &amp; pišite</h2>' );
+		$result   = swiftling_machine_translate(
+			$this->key,
+			'de',
+			array(
+				array(
+					'key'  => $title,
+					'text' => 'Copyright © ',
+				),
+				array(
+					'key'  => $subtitle,
+					'text' => "\n <b>Javite</b> se",
+					'html' => true,
+				),
+			)
+		);
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertSame( 'Copyright © ', FakeService::$sent[ $title ]['text'], 'Sent with its space' );
+		$this->assertSame(
+			array(
+				$title    => 'COPYRIGHT © ',
+				$subtitle => "\n <B>JAVITE</B> SE",
+			),
+			$result['translations']
+		);
+	}
+
+	/**
 	 * A translation with the model that did not answer the check shows it answers again; a failed
 	 * translation, or one with another model, says nothing about it.
 	 */

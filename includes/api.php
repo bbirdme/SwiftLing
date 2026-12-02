@@ -602,6 +602,7 @@ function swiftling_machine_translate( $key, $lang, $items ) {
 		if ( is_array( $changed ) && isset( $changed[ $item_key ] ) && is_string( $changed[ $item_key ] ) ) {
 			$result['translations'][ $item_key ] = $changed[ $item_key ];
 		}
+		$result['translations'][ $item_key ] = swiftling_machine_edges( $sent[ $item_key ]['text'], $result['translations'][ $item_key ] );
 	}
 
 	// A translation that came back with placeholders that do not fit is not filled in: it would stop
@@ -801,6 +802,24 @@ function swiftling_machine_batches( $items ) {
 		$batches[] = $batch;
 	}
 	return $batches;
+}
+
+/**
+ * Returns a machine translation with the spaces at the start and end of its original, and no others.
+ * A service may drop them: Google's answer loses them once it is read as plain text, see
+ * SwiftLing\Translation\Markup::htmlToPlain(). On a page such a space matters, as in "Copyright © "
+ * before the year a widget prints after it.
+ *
+ * @param string $original    The text sent.
+ * @param string $translation The translation that came back.
+ * @return string
+ */
+function swiftling_machine_edges( $original, $translation ) {
+	$space = '[\s\x{00A0}]*';
+	preg_match( '/^' . $space . '/u', $original, $start );
+	preg_match( '/' . $space . '$/u', $original, $end );
+	$inside = preg_replace( '/^' . $space . '|' . $space . '$/u', '', $translation );
+	return ( $start[0] ?? '' ) . ( is_string( $inside ) ? $inside : $translation ) . ( $end[0] ?? '' );
 }
 
 /**
