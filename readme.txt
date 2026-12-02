@@ -4,7 +4,7 @@ Tags: multilingual, translation, machine translation, language switcher, woocomm
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.26
+Stable tag: 1.0.27
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -187,6 +187,11 @@ License: [MIT](https://opensource.org/licenses/MIT)
 Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons)
 
 == Changelog ==
+
+= 1.0.27 =
+* ElementsKit, Lite and Pro: a mega menu panel set to load on demand comes in the language of the page; it came in the original. The login and register widgets set to hide their form from signed-in visitors now have the texts of their form offered in the translation editor. The code of a Coupon Code widget is never offered as a text, so machine translation cannot change the code a visitor copies.
+* Machine translation keeps the spaces at the start and end of a text. A text such as "Copyright © " came back without its space, so the page showed "©2026".
+* A text from the code of a theme or plugin that names a shortcode of the site, such as ElementsKit's "[ekit_site_title]", is checked as one text. A page check cut it into pieces that could not be translated, and logged PHP warnings.
 
 = 1.0.26 =
 * Simply Schedule Appointments, paid editions: the fields of the booking form are translated, with their names, help texts and options. So are the consents to text messages and to the newsletter, the refund policy, the names of resource groups and resources, and the names and descriptions of the ways to pay. An option a customer chooses on a page in another language is kept as the original, also when they change the booking from the link in their email, so you and your staff see one value; the customer reads it in their language in the form and in their email.
