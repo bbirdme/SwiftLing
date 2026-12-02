@@ -128,6 +128,39 @@ class TablesTest extends TestCase {
 	}
 
 	/**
+	 * The plugin keeps a table's HTML for visitors who are not signed in: when a translation of a table
+	 * is saved, the plugin's copies of that table go, so visitors get the new translation. A table whose
+	 * texts did not change keeps its copies, and so does every table when another text is saved.
+	 */
+	public function test_tablepress_copies_go_when_a_translation_changes() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- The stand-in's tables.
+		$GLOBALS['tablepress_test_tables']['2'] = array(
+			'id'          => '2',
+			'name'        => 'Radno vrijeme',
+			'description' => '',
+			'data'        => array( array( 'Ponedjeljak', '8-16' ) ),
+		);
+		$tablepress                             = Registry::get( 'tablepress' );
+		$tablepress->register();
+		$units = array();
+		foreach ( array( 'tablepress:1', 'tablepress:2' ) as $key ) {
+			foreach ( swiftling_save_field_list( swiftling_subject( $key ) )['units'] as $unit ) {
+				$units[ $unit['v'] ] = $unit;
+			}
+		}
+		$GLOBALS['swiftling_test_tablepress_invalidated'] = array();
+
+		$this->translate( $units['Bosiljak']['o'], $units['Bosiljak']['p'], 'Bosiljak', 'de', 'Basilikum' );
+		$this->assertSame( array( '1' ), $GLOBALS['swiftling_test_tablepress_invalidated'] );
+
+		$GLOBALS['swiftling_test_tablepress_invalidated'] = array();
+		$this->translate( 'post:999', 'field/post_title', 'Naslov', 'de', 'Titel' );
+		$this->assertSame( array(), $GLOBALS['swiftling_test_tablepress_invalidated'], 'Another text' );
+
+		unset( $GLOBALS['swiftling_test_tablepress_invalidated'] );
+	}
+
+	/**
 	 * Ninja Tables: the names of the columns and the texts of the rows are translated where the plugin
 	 * hands them out, also to admin-ajax.php, answered in the language of the page; in a language its copy
 	 * of a table's HTML is neither read nor written; the post's meta is no text of its own.

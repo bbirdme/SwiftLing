@@ -24,6 +24,10 @@ if ( ! class_exists( 'TablePress', false ) ) {
 			}
 			return $table;
 		}
+
+		public function invalidate_table_output_cache( string $table_id ): void {
+			$GLOBALS['swiftling_test_tablepress_invalidated'][] = $table_id;
+		}
 	}
 
 	abstract class TablePress {

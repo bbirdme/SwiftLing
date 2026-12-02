@@ -18,12 +18,13 @@ defined( 'ABSPATH' ) || exit;
  * after its formulas are worked out, see translateTable(), so a formula is never offered, only what it
  * gives.
  *
- * The plugin keeps a table's HTML for visitors who are not signed in, under a key made of how the table
- * is printed, which holds WordPress's locale. A language of the site that runs in another's locale, as
- * a custom language does, would share the other's copy, so the language itself is made part of the key
- * too, see languageOption().
+ * The plugin keeps a table's HTML for visitors who are not signed in, for a day, in a transient named
+ * after how the table is printed, which holds WordPress's locale. A language of the site that runs in
+ * another's locale, as a custom language does, would share the other's copy, so the language itself is
+ * made part of the name too, see languageOption(). When a translation of a table is saved, the
+ * plugin's copies of that table go, see translationsSaved(): visitors kept the old translation.
  *
- * Checked against the code of TablePress 3.4, in tests/TablePressTest.php, and by hand on a site with the
+ * Checked against the code of TablePress 3.4, in tests/TablesTest.php, and by hand on a site with the
  * plugin.
  */
 class TablePress extends TablePlugin {
@@ -63,6 +64,35 @@ class TablePress extends TablePlugin {
 		add_filter( 'tablepress_table_render_data', array( $this, 'translateTable' ), 100 );
 		add_filter( 'tablepress_table_render_options', array( $this, 'languageOption' ), 100 );
 		// phpcs:enable
+		add_action( 'swiftling_translations_saved', array( $this, 'translationsSaved' ), 10, 2 );
+	}
+
+	/**
+	 * After translations are saved: the plugin's copies of the HTML of each table one of them belongs
+	 * to go, as the plugin lets them go when the table itself is saved
+	 * (TablePress_Table_Model::invalidate_table_output_cache()).
+	 *
+	 * @param mixed $lang  Locale.
+	 * @param mixed $items Place key => the translation.
+	 */
+	public function translationsSaved( $lang, $items ): void {
+		unset( $lang );
+		$model = $this->model();
+		if ( ! is_array( $items ) || ! $items || null === $model || ! method_exists( $model, 'invalidate_table_output_cache' ) ) {
+			return;
+		}
+		$tables = array();
+		foreach ( (array) $model->load_all( false ) as $id ) {
+			$tables[ $this->owner( (string) $id ) ] = (string) $id;
+		}
+		foreach ( swiftling_get_maps( array_keys( $tables ) ) as $owner => $map ) {
+			foreach ( swiftling_map_places( $owner, $map ) as $place ) {
+				if ( isset( $items[ $place[0] ] ) || ( '' !== $place[1] && isset( $items[ $place[1] ] ) ) ) {
+					$model->invalidate_table_output_cache( $tables[ $owner ] );
+					break;
+				}
+			}
+		}
 	}
 
 	/**
