@@ -4,7 +4,7 @@ Tags: multilingual, translation, machine translation, language switcher, woocomm
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.29
+Stable tag: 1.0.30
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -188,6 +188,11 @@ Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.co
 
 == Changelog ==
 
+= 1.0.30 =
+* Smart Slider 3 Pro: the texts of its layers are translated: the texts of an Animated Heading, with its animated words, and of a Highlighted Heading, the label and the texts around the number of a Counter, Circle Counter or Progress Bar, also while it counts, the placeholder and button of an Input, the items of a List, the descriptions of an Image Box and a Caption, the labels and caption of a Before After, and the label of a link for screen readers.
+* Smart Slider 3 Pro: the texts of an HTML layer are translated one by one, with the texts of its attributes a visitor reads, as a placeholder; its scripts and styles stay as they are. The labels of a Countdown (Days, Hours, Minutes, Seconds) can be translated; without a translation the plugin's own stay.
+* Smart Slider 3: in a dynamic slide, the words around a placeholder, as "Read: {title}", are translated, and machine translation keeps the placeholder as it is.
+
 = 1.0.29 =
 * Smart Slider 3: a heading with a line break, a text with a line break or more than one paragraph, and the tablet and mobile versions of a text are translated; they stayed in the original language. On a site with many slides, the texts of the newest sliders are found too.
 
@@ -251,7 +256,7 @@ Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.co
 * For developers: a builder class can name post types of its plugin that visitors open although the plugin leaves them out of search or menus (Builder::visitorTypes()).
 
 = 1.0.15 =
-* Galleries and sliders: FooGallery, MetaSlider, Modula, Envira Gallery, NextGEN Gallery, Photo Gallery by 10Web, Master Slider and Smart Slider 3 are translated. Each gallery and slider is on the Templates screen. The title, caption, description and alt text of an image of the media library are translated once for the image and show translated in every gallery that holds it. The texts a plugin keeps itself, as a slide's own caption, the layers of a Smart Slider slide or the descriptions of NextGEN and Photo Gallery, are translated once for the plugin. Photo Gallery's lightbox, which loads after the page, is in the page's language too.
+* Galleries and sliders: FooGallery, MetaSlider, Modula, Envira Gallery, NextGEN Gallery, Photo Gallery by 10Web, Master Slider and Smart Slider 3 are translated. Each gallery and slider is on the Templates screen. The title, caption, description and alt text of an image of the media library are translated once for the image and show translated in every gallery that holds it. The texts a plugin keeps itself, as a slide's own caption, the layers of a Smart Slider slide, with those of Smart Slider Pro, or the descriptions of NextGEN and Photo Gallery, are translated once for the plugin. Photo Gallery's lightbox, which loads after the page, is in the page's language too.
 * Envira Gallery: a gallery opened first on a page in another language showed that language on the pages in the original for up to a day, and one opened first in the original stayed in the original on the translated pages. Envira keeps what it read for a day; SwiftLing now leaves only the original there and translates what Envira prints.
 * NextGEN Gallery keeps a copy of each gallery it printed: SwiftLing keeps one per language and empties them once a translation of one of its texts is saved, so a changed translation shows at once.
 * The editor of a form leads back to the Forms screen. It led back to the Templates screen.

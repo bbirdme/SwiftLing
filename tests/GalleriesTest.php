@@ -70,6 +70,7 @@ class GalleriesTest extends TestCase {
 	public function tear_down() {
 		self::reset_static( Registry::class, 'builders' );
 		self::reset_static( Registry::class, 'active' );
+		FakeSmartSlider::$translations = array();
 		parent::tear_down();
 	}
 
@@ -823,6 +824,427 @@ class GalleriesTest extends TestCase {
 		$this->assertSame(
 			sprintf( $item, $p . "Erster Absatz</ss-p>\n" . $p . "Zweiter Absatz</ss-p>\n" ),
 			$smart->translateText( sprintf( $item, $p . "Prvi odlomak</ss-p>\n" . $p . "Drugi odlomak</ss-p>\n" ) )
+		);
+	}
+
+	/**
+	 * Smart Slider 3 Pro, as it prints its layers (copied from a site with Smart Slider 3 Pro 3.5.1): the
+	 * texts before and after of an Animated and a Highlighted Heading and its highlighted text, the
+	 * animated words one by one, as a List its items; the label of a Progress Bar or a Counter, and the
+	 * texts the plugin prints with its number; the placeholder and button of an Input; the description of
+	 * an Image Box and the label of its link; the labels and caption of a Before After. Each is offered,
+	 * and prints translated; untranslated, the slider stays as printed.
+	 */
+	public function test_smart_slider_pro_layers() {
+		$smart  = Registry::get( 'smart-slider' );
+		$slider = $this->smart_slider(
+			array(
+				array(
+					'animatedHeading',
+					array(
+						'before-text'   => 'Animirano prije',
+						'animated-text' => "Prva riječ \r\nDruga riječ\n",
+						'after-text'    => 'Animirano poslije',
+					),
+				),
+				array(
+					'highlightedHeading',
+					array(
+						'before-text'      => 'Istaknuto prije',
+						'highlighted-text' => 'Istaknuto',
+						'after-text'       => 'Istaknuto poslije',
+					),
+				),
+				array(
+					'progressbar',
+					array(
+						'label' => 'Napredak',
+						'pre'   => '',
+						'post'  => ' bodova',
+					),
+				),
+				array(
+					'counter',
+					array(
+						'label' => 'Brojač',
+						'pre'   => 'Oko ',
+						'post'  => ' korisnika',
+					),
+				),
+				array(
+					'input',
+					array(
+						'placeholder' => 'Vaš e-mail',
+						'buttonlabel' => 'Prijavi se',
+						'name'        => 'email',
+					),
+				),
+				array( 'list', array( 'content' => "Prva stavka\nDruga stavka" ) ),
+				array(
+					'imagebox',
+					array(
+						'heading'         => 'Naslov kutije',
+						'alt'             => 'Slika kutije',
+						'description'     => 'Opis kutije',
+						'href-aria-label' => 'Otvori kutiju',
+					),
+				),
+				array(
+					'beforeafter',
+					array(
+						'textbefore'  => 'Prije',
+						'textafter'   => 'Poslije',
+						'captiontext' => 'Usporedba',
+					),
+				),
+			)
+		);
+		$german = array(
+			'Animirano prije'   => 'Animiert davor',
+			'Prva riječ'        => 'Erstes Wort',
+			'Druga riječ'       => 'Zweites Wort',
+			'Animirano poslije' => 'Animiert danach',
+			'Istaknuto prije'   => 'Hervorgehoben davor',
+			'Istaknuto'         => 'Hervorgehoben',
+			'Istaknuto poslije' => 'Hervorgehoben danach',
+			'Napredak'          => 'Fortschritt',
+			' bodova'           => ' Punkte',
+			'Brojač'            => 'Zähler',
+			'Oko '              => 'Etwa ',
+			' korisnika'        => ' Nutzer',
+			'Vaš e-mail'        => 'Ihre E-Mail',
+			'Prijavi se'        => 'Anmelden',
+			'Prva stavka'       => 'Erster Punkt',
+			'Druga stavka'      => 'Zweiter Punkt',
+			'Naslov kutije'     => 'Titel der Box',
+			'Slika kutije'      => 'Bild der Box',
+			'Opis kutije'       => 'Beschreibung der Box',
+			'Otvori kutiju'     => 'Box öffnen',
+			'Prije'             => 'Vorher',
+			'Poslije'           => 'Nachher',
+			'Usporedba'         => 'Vergleich',
+		);
+		$units  = $this->units( 'smart-slider:' . $slider, $german );
+		$this->assertSame( array_merge( array( 'Slajd' ), array_keys( $german ) ), array_keys( $units ), 'Each text, the animated words and the items of a list one by one' );
+
+		$html = '<div class="n2-section-smartslider" data-ssid="' . $slider . '">'
+			. '<div id="n2-ss-1item37" class="n2-ss-animated-heading-wrapper n2-font-a-highlight  n2-style-b-highlight  n2-ss-item-content n2-ss-text n2-ow-all"><ss-text class="n2-ss-animated-heading-before">Animirano prije</ss-text> <ss-text class="n2-highlighted n2-ss-animated-heading-i"><div class="n2-ss-animated-heading-i2"><div class="n2-ss-animated-heading-i-text">Prva riječ</div><div class="n2-ss-animated-heading-i-text">Druga riječ</div></div></ss-text> <ss-text class="n2-ss-animated-heading-after">Animirano poslije</ss-text></div>'
+			. '<div id="n2-ss-1item36" class="n2-ss-highlighted-heading-wrapper n2-font-a-highlight  n2-style-c-highlight  n2-ss-item-content n2-ss-text n2-ow"><div class="n2-ss-highlighted-heading-before">Istaknuto prije</div><div class="n2-highlighted n2-ss-highlighted-heading-highlighted n2-ow" data-highlight="circle" data-animate="1" data-loop-delay="2000"><div class="n2-ss-highlighted-heading-highlighted-text">Istaknuto</div></div><div class="n2-ss-highlighted-heading-after">Istaknuto poslije</div></div>'
+			. '<div class="n2-ss-item-content n2-ow"><div class="n2-ss-item-progressbar-label n2-ow n2-font-d-simple ">Napredak</div><div id="n2-ss-1item35" class="n2-ow n2-ss-item-progressbar" style="background-color: RGBA(53,124,189,1);"><div class="n2-ow n2-ss-item-progressbar-inner" style="width:0%;background-color: RGBA(0,0,0,1);"><div class="n2-ss-item-progressbar-counting n2-ow n2-font-e-simple ">0 bodova</div></div></div></div>'
+			. '<div class="n2-ss-item-content n2-ow"><div id="n2-ss-1item34" class="n2-ow"><div class="n2-ss-item-counter-counting-div n2-ow n2-font-f-simple ">Oko 0 korisnika</div></div><div class="n2-font-g-simple ">Brojač</div></div>'
+			. '<form class="n2-ss-item-input-form  n2-ss-item-content n2-ow " id="n2-ss-1item32" action="#" method="post" target="_self" onsubmit=""><input name="email" type="text" placeholder="Vaš e-mail" class="n2-input n2-ow" style="display: block; width: 100%;white-space:nowrap;" onkeyup=""><input style="white-space:nowrap;" type="submit" value="Prijavi se" class="n2-form-button n2-ow"></form>'
+			. '<ol class="n2-font-h-list n2-ss-item-content n2-ow" style="list-style-type:disc"><li class="n2-style-i-heading  n2-ow" style="list-style-type:inherit;">Prva stavka</li><li class="n2-style-i-heading  n2-ow" style="list-style-type:inherit;">Druga stavka</li></ol>'
+			. '<div class="n2-ss-item-imagebox-container n2-ss-item-content n2-ow-all " data-layout="top"><a href="https://example.org/k/" aria-label="Otvori kutiju"><div class="n2-ss-item-imagebox-image"><img alt="Slika kutije" src="https://example.org/k.png" /></div></a><div class="n2-ss-item-imagebox-content"><h3 class="n2-font-j-hover ">Naslov kutije</h3><div class="n2-font-k-paragraph ">Opis kutije</div></div></div>'
+			. "<div class='n2-ss-item-ba-label n2-ss-item-ba-label--before n2-ss-item-ba-label--show-normal n2-ss-text n2-ow n2-font-l-simple '> Prije</div><img alt=\"Prije\" class=\"n2-ss-item-ba-image\" src=\"https://example.org/p.png\" />"
+			. "<div class='n2-ss-item-ba-label n2-ss-item-ba-label--after n2-ss-item-ba-label--show-normal n2-ss-text n2-ow n2-font-l-simple '> Poslije</div><img alt=\"Poslije\" class=\"n2-ss-item-ba-image\" src=\"https://example.org/p.png\" />"
+			. "<div class='n2-ss-item-ba-caption n2-ss-item-ba-caption--show-normal n2-ss-text n2-ow n2-font-l-simple '> Usporedba</div>"
+			. '</div>';
+
+		$this->show_in( 'de' );
+		$this->assertSame(
+			strtr(
+				$html,
+				array_merge(
+					$german,
+					array(
+						'0 bodova'        => '0 Punkte',
+						'Oko 0 korisnika' => 'Etwa 0 Nutzer',
+					)
+				)
+			),
+			$smart->translateText( $html )
+		);
+		$this->reset_state();
+		$this->assertSame( $html, $smart->translateText( $html ), 'The original as printed' );
+	}
+
+	/**
+	 * Smart Slider 3 Pro: the script the plugin puts in the page's head counts the number of a Counter,
+	 * Circle Counter or Progress Bar with the texts before and after it, so those come in the language
+	 * there too; another value of the script, or a script of anything else, stays as it is.
+	 */
+	public function test_smart_slider_pro_counter_script() {
+		$smart  = Registry::get( 'smart-slider' );
+		$slider = $this->smart_slider(
+			array(
+				array(
+					'counter',
+					array(
+						'label' => 'Brojač',
+						'pre'   => 'Oko ',
+						'post'  => ' korisnika',
+					),
+				),
+			)
+		);
+		$this->units(
+			'smart-slider:' . $slider,
+			array(
+				'Oko '       => 'Über ',
+				' korisnika' => ' Nutzer',
+				'Brojač'     => 'Zähler',
+			)
+		);
+		// A value of the counter that is no text around its number, here one of the slider's words.
+		$page = '<html><head><script>_N2.r(\'documentReady\',function(){new _N2.SmartSliderSimple(\'n2-ss-' . $slider . '\',{"admin":false,"label":"Brojač","initCallbacks":function(){new _N2.FrontendItemCounter(this,"n2-ss-' . $slider . 'item34",{"name":"Brojač","pre":"Oko ","post":" korisnika","fromPercent":0,"toPercent":1,"counting":".n2-ss-item-counter-counting-div"});}})});</script>'
+			. '<script>var other = {"pre":"Oko ","post":" korisnika"};</script></head><body></body></html>';
+
+		$smart->register();
+		$this->assertSame( 20, has_filter( 'wordpress_prepare_output', array( $smart, 'translateScripts' ) ), 'After the plugin puts its script in the page' );
+		remove_filter( 'wordpress_prepare_output', array( $smart, 'translateScripts' ), 20 );
+		remove_filter( 'translate_text', array( $smart, 'translateText' ) );
+
+		$this->show_in( 'de' );
+		$this->assertSame( str_replace( '"pre":"Oko ","post":" korisnika","fromPercent"', '"pre":' . wp_json_encode( 'Über ' ) . ',"post":" Nutzer","fromPercent"', $page ), $smart->translateScripts( $page ) );
+		$this->reset_state();
+		$this->assertSame( $page, $smart->translateScripts( $page ), 'The original as printed' );
+		$probed = $this->probe(
+			function () use ( $smart, $page ) {
+				$this->assertSame( $page, $smart->translateScripts( $page ), 'A page check notes the texts where the slider prints them, not in the script' );
+			}
+		);
+		$this->assertSame( array(), $probed );
+	}
+
+	/**
+	 * Smart Slider 3 Pro: the HTML layer, as the plugin prints it (copied from a site with Smart Slider 3
+	 * Pro 3.5.1), and as it prints it where PHP has tidy, which repairs the HTML, a line break of a text
+	 * one space, and moves its scripts after it (from PHP 7.4 with tidy, with the plugin's settings).
+	 * Each text between its tags is a text of its own, and the texts of its attributes a visitor reads;
+	 * its scripts, styles and comments, the value of a field other than a button, and the same words in
+	 * another layer stay as they are, as does a text not translated.
+	 */
+	public function test_smart_slider_pro_html_layer() {
+		$smart   = Registry::get( 'smart-slider' );
+		$inner   = '<div class="html-case"><h4>Naslov HTML-a</h4><p>Odlomak s <a href="https://example.org/h/" title="Naslov poveznice">poveznicom</a> unutra' . "\n" . '&amp; još.</p><small>Pravila & uvjeti</small>'
+			. '<input type="text" placeholder="Upišite grad"><select name="grad"><option value="Beč">Beč</option></select><input type="hidden" name="kat" value="Naslov HTML-a"><button type="submit">Pošalji</button>'
+			. '<!-- <p>Stari tekst</p> <p>Naslov HTML-a</p> --><script>var cfg = {"label":"Naslov HTML-a","close":"</div>"};</script><style>.html-case::after{content:"Naslov HTML-a"}</style></div>';
+		$slider  = $this->smart_slider(
+			array(
+				array(
+					'html',
+					array(
+						'html'      => $inner,
+						'css'       => '',
+						'textalign' => 'inherit',
+						'tidy'      => 1,
+					),
+				),
+			)
+		);
+		$german  = array(
+			'Naslov poveznice'   => 'Link-Titel',
+			'Upišite grad'       => 'Stadt eingeben',
+			'Naslov HTML-a'      => 'HTML-Überschrift',
+			'Odlomak s'          => 'Absatz mit',
+			'poveznicom'         => 'Link',
+			"unutra\n&amp; još." => 'drinnen & mehr.',
+			'Beč'                => 'Wien',
+			'Pošalji'            => 'Senden',
+		);
+		$units   = $this->units( 'smart-slider:' . $slider, $german );
+		$offered = array_keys( $german );
+		array_splice( $offered, 6, 0, array( 'Pravila & uvjeti' ) );
+		$this->assertSame( array_merge( array( 'Slajd' ), $offered ), array_keys( $units ), 'The texts of the HTML, none of its code' );
+
+		$plain  = '<div><div class="n2-ss-item-content n2-ow"><div style="text-align:inherit;">' . $inner . '</div></div></div>';
+		$tidied = '<div><div class="n2-ss-item-content n2-ow">' . "\n" . '<div style="text-align:inherit;">' . "\n" . '<div class="html-case">' . "\n"
+			. '<h4>Naslov HTML-a</h4>' . "\n"
+			. '<p>Odlomak s <a href="https://example.org/h/" title="Naslov poveznice">poveznicom</a> unutra &amp; još.</p>' . "\n"
+			. '<small>Pravila & uvjeti</small><input type="text" placeholder="Upišite grad"><select name="grad">' . "\n"
+			. '<option value="Beč">Beč</option>' . "\n"
+			. '</select><input type="hidden" name="kat" value="Naslov HTML-a"><button type="submit">Pošalji</button><!-- <p>Stari tekst</p> <p>Naslov HTML-a</p> --></div>' . "\n"
+			. '</div>' . "\n" . '</div>' . "\n" . '<script>var cfg = {"label":"Naslov HTML-a","close":"</div>"};</script></div>';
+		// The slider, with another layer the plugin prints in the same element, with words of the HTML.
+		$slide   = static function ( $layer ) use ( $slider ) {
+			return '<div class="n2-section-smartslider" data-ssid="' . $slider . '">' . $layer . '<div class="n2-ss-item-content n2-ow"><div class="n2-font-g-simple ">Beč</div></div></div>';
+		};
+		$printed = array(
+			'<h4>Naslov HTML-a<'             => '<h4>HTML-Überschrift<',
+			'>Odlomak s <'                   => '>Absatz mit <',
+			'title="Naslov poveznice"'       => 'title="Link-Titel"',
+			'>poveznicom<'                   => '>Link<',
+			"> unutra\n&amp; još.<"          => '> drinnen &amp; mehr.<',
+			'> unutra &amp; još.<'           => '> drinnen &amp; mehr.<',
+			'placeholder="Upišite grad"'     => 'placeholder="Stadt eingeben"',
+			'<option value="Beč">Beč<'       => '<option value="Beč">Wien<',
+			'<button type="submit">Pošalji<' => '<button type="submit">Senden<',
+		);
+
+		$this->show_in( 'de' );
+		foreach ( array(
+			'As printed'       => $plain,
+			'Repaired by tidy' => $tidied,
+		) as $case => $layer ) {
+			$this->assertSame( $slide( strtr( $layer, $printed ) ), $smart->translateText( $slide( $layer ) ), $case );
+		}
+		$this->reset_state();
+		$this->assertSame( $slide( $plain ), $smart->translateText( $slide( $plain ) ), 'The original as printed' );
+		$probed = $this->probe(
+			function () use ( $smart, $slide, $plain ) {
+				$smart->translateText( $slide( $plain ) );
+			}
+		);
+		$this->assertEqualsCanonicalizing( $offered, array_values( array_unique( wp_list_pluck( $probed, 'v' ) ) ), 'A page check notes the texts of the HTML' );
+	}
+
+	/**
+	 * Smart Slider 3 Pro: the labels of a Countdown, as the plugin prints them (copied from a site with
+	 * Smart Slider 3 Pro 3.5.1), from its own translations: in German its own, in a language it has none
+	 * for the English. They are offered where a Countdown shows them; a translation is printed in either
+	 * case, and without one the plugin's own label stays. The same words in another layer stay as they
+	 * are.
+	 */
+	public function test_smart_slider_pro_countdown_labels() {
+		$smart  = Registry::get( 'smart-slider' );
+		$hidden = $this->smart_slider( array( array( 'countdown', array( 'label' => 0 ) ) ) );
+		$this->assertSame( array( 'Slajd' ), array_keys( $this->units( 'smart-slider:' . $hidden ) ), 'No labels where the Countdown shows none' );
+		$slider = $this->smart_slider(
+			array(
+				array(
+					'countdown',
+					array(
+						'date'    => '2027-06-01 12:00:00',
+						'label'   => 1,
+						'columns' => 4,
+					),
+				),
+			)
+		);
+		$units  = $this->units(
+			'smart-slider:' . $slider,
+			array(
+				'Days'  => 'Tg.',
+				'Hours' => 'Std.',
+			)
+		);
+		$this->assertSame( array( 'Slajd', 'Days', 'Hours', 'Minutes', 'Seconds' ), array_keys( $units ) );
+
+		$card  = '<div class="n2-ss-item-countdown_element n2-ss-item-countdown_%1$s "><div class="n2-ss-item-countdown_number n2-font-a-simple ">19</div><div class="n2-ss-item-countdown_label n2-font-b-simple ">%2$s</div></div>';
+		$slide = static function ( array $labels ) use ( $slider, $card ) {
+			return '<div class="n2-section-smartslider" data-ssid="' . $slider . '"><div class="n2-ss-item-countdown_container n2-ss-item-content n2-ow-all" style="--ss-counter-columns:4" data-timestamp="1811851200" data-action="" data-redirect-url="">'
+				. sprintf( $card, 'day', $labels[0] ) . sprintf( $card, 'hour', $labels[1] ) . sprintf( $card, 'minute', $labels[2] ) . sprintf( $card, 'second', $labels[3] )
+				. '</div><div class="n2-font-g-simple ">Days</div><div class="n2-font-g-simple ">Tage</div></div>';
+		};
+
+		$this->show_in( 'de' );
+		FakeSmartSlider::$translations = array(
+			'Days'    => 'Tage',
+			'Hours'   => 'Stunden',
+			'Minutes' => 'Minuten',
+			'Seconds' => 'Sekunden',
+		);
+		$this->assertSame( $slide( array( 'Tg.', 'Std.', 'Minuten', 'Sekunden' ) ), $smart->translateText( $slide( array( 'Tage', 'Stunden', 'Minuten', 'Sekunden' ) ) ), 'The plugin has the language' );
+		FakeSmartSlider::$translations = array();
+		$this->assertSame( $slide( array( 'Tg.', 'Std.', 'Minutes', 'Seconds' ) ), $smart->translateText( $slide( array( 'Days', 'Hours', 'Minutes', 'Seconds' ) ) ), 'The plugin has not the language' );
+		$this->reset_state();
+		$english = $slide( array( 'Days', 'Hours', 'Minutes', 'Seconds' ) );
+		$this->assertSame( $english, $smart->translateText( $english ), 'The original as printed' );
+		$probed = $this->probe(
+			function () use ( $smart, $english ) {
+				$smart->translateText( $english );
+			}
+		);
+		$this->assertEqualsCanonicalizing( array( 'Days', 'Hours', 'Minutes', 'Seconds' ), array_values( array_unique( wp_list_pluck( $probed, 'v' ) ) ), 'A page check notes the labels' );
+	}
+
+	/**
+	 * Smart Slider 3: a dynamic slide, as the plugin prints it (copied from a site with Smart Slider 3
+	 * Pro 3.5.1 and a slide from posts), each of its texts with the plugin's placeholders filled in once
+	 * for every post. A text with words of its own around a placeholder is offered with its
+	 * placeholders, and printed translated with each placeholder's value as the plugin printed it, in a
+	 * heading, a text and an attribute, escaped as the plugin escapes it there (an attribute keeps its
+	 * apostrophes, and escapes an entity of a value again); the text with more words of its own counts
+	 * where a shorter one could have written the same. A text may start with a placeholder, and a
+	 * placeholder alone is no text. Machine translation keeps the placeholders as they are.
+	 */
+	public function test_smart_slider_dynamic_slide_texts() {
+		$smart  = Registry::get( 'smart-slider' );
+		$slider = $this->smart_slider(
+			array(
+				array(
+					'heading',
+					array(
+						'heading' => 'Pročitaj "{title}"',
+						'href'    => '{url}',
+					),
+				),
+				array( 'heading', array( 'heading' => 'Autor: {author_name}' ) ),
+				array( 'text', array( 'content' => 'Autor: {author_name} & {date}' ) ),
+				array( 'text', array( 'content' => '{excerpt}' ) ),
+				array(
+					'image',
+					array(
+						'image' => '{image}',
+						'alt'   => 'Slika:&nbsp;"{title}" (Ana\'s)',
+					),
+				),
+				array( 'heading', array( 'heading' => '{cleanhtml(excerpt)} …više' ) ),
+			),
+			'{title}'
+		);
+		$german = array(
+			'Pročitaj "{title}"'             => 'Lies "{title}"',
+			'Autor: {author_name}'           => 'Verfasst von {author_name}',
+			'Autor: {author_name} & {date}'  => 'Von {author_name} & am {date}',
+			'Slika:&nbsp;"{title}" (Ana\'s)' => 'Bild:&nbsp;"{title}" (Anas)',
+			'{cleanhtml(excerpt)} …više'     => '{cleanhtml(excerpt)} …mehr',
+		);
+		$units  = $this->units( 'smart-slider:' . $slider, $german );
+		$this->assertSame( array_keys( $german ), array_keys( $units ), 'Texts with their placeholders, not a placeholder alone' );
+
+		$p     = '<p class="n2-font-a-paragraph   ">';
+		$slide = static function ( $post, $words ) use ( $p ) {
+			list( $title, $author, $date, $excerpt ) = $post;
+			return '<div data-title="' . $title . '" class="n2-ss-slide n2-ow"><div role="note" class="n2-ss-slide--focus" tabindex="-1">' . $title . '</div>'
+				. '<div id="n2-ss-1item1" class="  n2-ss-item-content n2-ss-text n2-ow" style="display:block;"><a class="n2-ow n2-font-b-hover " style="display:block;" href="https://example.org/' . sanitize_title( $title ) . '/">' . sprintf( $words[0], $title ) . '</a></div>'
+				. '<div id="n2-ss-1item3" class="n2-font-c-hover   n2-ss-item-content n2-ss-text n2-ow" style="display:block;">' . sprintf( $words[4], $author ) . '</div>'
+				. '<div class="n2-ss-item-content n2-ss-text n2-ow-all"><div class="">' . $p . sprintf( $words[1], $author, $date ) . "</p>\n</div></div>"
+				. '<div class="n2-ss-item-content n2-ss-text n2-ow-all"><div class="">' . $p . $excerpt . "</p>\n</div></div>"
+				. '<div class="n2-ss-item-content n2-ow"><img src="https://example.org/a.png" alt="' . sprintf( $words[2], str_replace( '&', '&amp;', $title ) ) . '" class="skip-lazy" loading="lazy"></div>'
+				. '<div id="n2-ss-1item2" class="n2-font-c-hover   n2-ss-item-content n2-ss-text n2-ow" style="display:block;">' . sprintf( $words[3], $excerpt ) . '</div></div>';
+		};
+		$posts = array(
+			array( 'Prvi članak', 'Ana', '1. lipnja', 'Kratki sažetak prvog' ),
+			array( 'Ljeto &amp; more', 'Ivo', '2. lipnja', 'Drugi &#8211; sažetak' ),
+		);
+		$words = array( 'Pročitaj "%s"', 'Autor: %s &amp; %s', 'Slika:&amp;nbsp;&quot;%s&quot; (Ana\'s)', '%s …više', 'Autor: %s' );
+		$html  = '<div class="n2-section-smartslider" data-ssid="' . $slider . '">' . $slide( $posts[0], $words ) . $slide( $posts[1], $words ) . '</div>';
+
+		$this->show_in( 'de' );
+		$german_words = array( 'Lies "%s"', 'Von %s &amp; am %s', 'Bild:&amp;nbsp;&quot;%s&quot; (Anas)', '%s …mehr', 'Verfasst von %s' );
+		$this->assertSame(
+			'<div class="n2-section-smartslider" data-ssid="' . $slider . '">' . $slide( $posts[0], $german_words ) . $slide( $posts[1], $german_words ) . '</div>',
+			$smart->translateText( $html )
+		);
+		$this->reset_state();
+		$this->assertSame( $html, $smart->translateText( $html ), 'The original as printed' );
+		$probed = $this->probe(
+			function () use ( $smart, $html ) {
+				$smart->translateText( $html );
+			}
+		);
+		$this->assertEqualsCanonicalizing( array_keys( $german ), array_values( array_unique( wp_list_pluck( $probed, 'v' ) ) ), 'A page check notes the texts of the slide' );
+
+		$smart->register();
+		$this->assertSame( 10, has_filter( 'swiftling_machine_items', array( $smart, 'keepPlaceholders' ) ) );
+		remove_filter( 'swiftling_machine_items', array( $smart, 'keepPlaceholders' ) );
+		remove_filter( 'wordpress_prepare_output', array( $smart, 'translateScripts' ), 20 );
+		remove_filter( 'translate_text', array( $smart, 'translateText' ) );
+		$this->assertSame(
+			array(
+				'a' => array(
+					'text' => 'Sažetak {title/2}: {cleanhtml(excerpt)}, {Title}',
+					'keep' => array( '{title/2}', '{cleanhtml(excerpt)}', '{Title}' ),
+				),
+				'b' => array( 'text' => 'Bez {} i { razmak }' ),
+			),
+			$smart->keepPlaceholders(
+				array(
+					'a' => array( 'text' => 'Sažetak {title/2}: {cleanhtml(excerpt)}, {Title}' ),
+					'b' => array( 'text' => 'Bez {} i { razmak }' ),
+				)
+			)
 		);
 	}
 }
