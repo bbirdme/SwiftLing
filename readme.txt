@@ -1,14 +1,14 @@
-=== SwiftLing ===
+=== SwiftLing – Translate & Multilingual SEO ===
 Contributors: mckilem
-Tags: multilingual, translation, machine translation, language switcher, woocommerce
+Tags: multilingual, translate, translation, language switcher, automatic translation
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.30
+Stable tag: 1.0.31
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Multilingual WordPress: any number of languages, an address for each, Elementor, Bricks, WooCommerce, forms and SEO. Translate with your own API key.
+Translate your WordPress site into any number of languages, free. Language switcher, multilingual SEO, WooCommerce, Elementor, forms. No page copies.
 
 == Description ==
 
@@ -22,6 +22,25 @@ SwiftLing finds the texts of a page as visitors see them, wherever they come fro
 * **Works where your content lives.** The block editor and page builders such as Elementor, Bricks, Beaver Builder, Breakdance, Brizy and Avada, with no shortcodes to wrap around your texts.
 * **Your own translation key.** Machine translation with Google Cloud Translation and your own API key. SwiftLing does not charge per word or per language.
 * **Ready for search engines.** An address for each language, hreflang links, translated slugs, canonical addresses and sitemaps.
+
+= SwiftLing Pro: import, AI translation and WP-CLI =
+
+SwiftLing itself stays free, with any number of languages. [SwiftLing Pro](https://swiftling.pro/#pricing) adds:
+
+* **Import from WPML, Polylang and TranslatePress**, so you do not translate again what is already translated.
+* **AI translation:** DeepL, Claude, OpenAI and Gemini with your own key, and a glossary of terms.
+* **WP-CLI:** the whole site translated on the server with the tab closed, or from the command line. [See a 54-page site translated into five languages in about 12.5 minutes](https://swiftling.pro/whole-site-in-five-languages/).
+* **AI agents:** abilities of the WordPress Abilities API (WordPress 6.9 and newer) and a REST API, through which tools and AI agents read, translate and save the texts of your site.
+* Automatic translation when you publish.
+* WooCommerce prices in a currency for each language, and the emails to a customer in the language of the order.
+
+= Translate WooCommerce =
+
+Products, their categories and tags with their addresses, attributes and the names of products in the cart are translated, and a product can show another image in a language. Every language shows the same product, not a copy, so its stock is kept once. The texts of the cart and the checkout come from WooCommerce's own translations, and those you want to change from the Themes & plugins screen.
+
+= Translate Elementor =
+
+Elementor pages are translated in SwiftLing's editor beside the original, with no setting to turn on and no copy of the layout: the texts of its widgets, and Elementor's templates and components. A text without a translation shows in the original.
 
 = What it translates =
 
@@ -70,18 +89,6 @@ SwiftLing finds the texts of a page as visitors see them, wherever they come fro
 * **Caching plugins:** when a translation changes, SwiftLing empties the pages concerned in WP Rocket, LiteSpeed Cache, W3 Total Cache, WP Super Cache, WP Fastest Cache, SiteGround Speed Optimizer, Breeze, Nginx Helper, Proxy Cache Purge and the Cloudflare plugin. A CDN set up without a plugin, as Cloudflare in its dashboard only, keeps its pages until they expire, or until you empty its cache yourself.
 * **Networks of sites:** each site has its languages and translations of its own.
 
-= SwiftLing Pro =
-
-SwiftLing itself stays free, with any number of languages. [SwiftLing Pro](https://swiftling.pro/#pricing) adds:
-
-* DeepL, Claude, OpenAI and Gemini with your own key, and a glossary of terms.
-* The whole site translated on the server with the tab closed, or from the command line. [See a 54-page site translated into five languages in about 12.5 minutes](https://swiftling.pro/whole-site-in-five-languages/).
-* Automatic translation when you publish.
-* WooCommerce prices in a currency for each language.
-* Import from WPML, Polylang and TranslatePress.
-
-[See what Pro adds](https://swiftling.pro/#pricing).
-
 = Support and source =
 
 Having a problem or a question? Please write to the [support forum](https://wordpress.org/support/plugin/swiftling/) first. I read it and will try to help you before you leave a review. The source code and issues are on [GitHub](https://github.com/bbirdme/SwiftLing); more at [swiftling.pro](https://swiftling.pro).
@@ -124,6 +131,30 @@ Yes. Each site of the network has its own languages and translations. The addres
 = Can I move to SwiftLing from WPML, Polylang or TranslatePress? =
 
 Yes. [SwiftLing Pro](https://swiftling.pro/#pricing) imports your translations from WPML, Polylang and TranslatePress, so you do not translate again what is already translated.
+
+= Is SwiftLing free? =
+
+Yes. The free plugin has no limit on languages, pages or words, and translates by hand or with Google Cloud Translation and your own key. [SwiftLing Pro](https://swiftling.pro/#pricing) adds import from WPML, Polylang and TranslatePress, AI translation services, WP-CLI and automatic translation.
+
+= Can I translate a WooCommerce shop? =
+
+Yes. Products, their categories, tags and attributes, and their addresses, are translated in the same editor as your pages. See Translate WooCommerce above.
+
+= Can I translate an Elementor site? =
+
+Yes. Elementor pages need no setting: add the languages and translate the page in SwiftLing's editor. Its templates and components are translated too.
+
+= Does it add hreflang, and does it work with Yoast SEO and Rank Math? =
+
+Yes. Each language has its own address, with hreflang links, a canonical address and translated slugs. The SEO title and description of Yoast SEO, Rank Math, SEOPress and All in One SEO are translated in the editor, and their sitemaps list every language.
+
+= How do I add a language switcher? =
+
+On SwiftLing → Switcher: as a menu item, a block, a widget, the shortcode `[swiftling_switcher]` or a switcher at the edge of every page, with flags, names or both.
+
+= Can I translate with AI or from the command line? =
+
+With SwiftLing Pro: DeepL, Claude, OpenAI and Gemini with your own key, the whole site from the command line with WP-CLI, and abilities through which AI agents work with your translations. The free plugin translates by hand or with Google Cloud Translation.
 
 = What happens to my data when I delete SwiftLing? =
 
@@ -187,6 +218,9 @@ License: [MIT](https://opensource.org/licenses/MIT)
 Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons)
 
 == Changelog ==
+
+= 1.0.31 =
+* The plugin's name is now "SwiftLing – Translate & Multilingual SEO", and its page on WordPress.org says more of what it does: sections on WooCommerce, Elementor and SwiftLing Pro, and more questions answered. Nothing else changes; the plugin's folder and settings stay as they are.
 
 = 1.0.30 =
 * Smart Slider 3 Pro: the texts of its layers are translated: the texts of an Animated Heading, with its animated words, and of a Highlighted Heading, the label and the texts around the number of a Counter, Circle Counter or Progress Bar, also while it counts, the placeholder and button of an Input, the items of a List, the descriptions of an Image Box and a Caption, the labels and caption of a Before After, and the label of a link for screen readers.
