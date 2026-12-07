@@ -20,12 +20,18 @@ defined( 'ABSPATH' ) || exit;
  * language there, see translateText(), known by their words, as the filter hands out no more. The same
  * text is so one text of all the plugin's sliders, "smart-slider:slider:all".
  *
- * The copy the plugin keeps is left in the original language: a translation changed shows at once, and
- * every language shares the one copy. The plugin's other filter, nextend_translation, hands out a
- * slide's title while it makes the copy, so it is not answered.
+ * The plugin changes some texts as it prints them: a line break of a heading becomes <br>, and a text
+ * goes through its own wpautop, with classes on the <p>. Those are found by their words in the element
+ * that holds them, and the translation is printed the same way, see translateLayers().
+ *
+ * The plugin keeps its copy per locale, each in the original language, as SwiftLing translates after:
+ * a translation changed shows at once, and two languages that share a locale share no translation. The
+ * plugin's other filter, nextend_translation, hands out a slide's title while it makes the copy, so it
+ * is not answered.
  *
  * Checked against the code of Smart Slider 3.5 (the free plugin), in tests/GalleriesTest.php, and by hand
- * on a site with the plugin.
+ * on a site with the plugin. Not covered: the layers of Smart Slider Pro, and dynamic slides, whose texts
+ * the plugin takes from posts and other sources as it prints them.
  */
 class SmartSlider extends GalleryPlugin {
 	/**
@@ -34,16 +40,32 @@ class SmartSlider extends GalleryPlugin {
 	const ITEM_TEXTS = array( 'heading', 'content', 'alt', 'title' );
 
 	/**
+	 * The texts of a Text layer for tablets and phones, by their name in the plugin's data, with the
+	 * switch that has the plugin print them.
+	 */
+	const DEVICE_TEXTS = array(
+		'contenttablet' => 'content-tablet-enabled',
+		'contentmobile' => 'content-mobile-enabled',
+	);
+
+	/**
+	 * The tags the plugin keeps in the text of a heading, see its Sanitize::filter_allowed_html(); a text
+	 * keeps <p> too.
+	 */
+	const INLINE_TAGS = array( 'a', 'span', 'sub', 'sup', 'em', 'i', 'var', 'cite', 'b', 'strong', 'small', 'bdo', 'br', 'img', 'picture', 'source', 'u', 'del', 'bdi', 'ins' );
+
+	/**
 	 * How many slides the texts of the plugin are known from.
 	 */
 	const SLIDES_LIMIT = 1000;
 
 	/**
-	 * The texts of the plugin's slides, by their words, read once a request.
+	 * The texts of the plugin's slides, by their words, read once a request: by slider, 0 for those of
+	 * every slider.
 	 *
-	 * @var array<string, true>|null
+	 * @var array<int, array<string, true>>
 	 */
-	private $known = null;
+	private $known = array();
 
 	/**
 	 * Returns the class's ID.
@@ -107,27 +129,130 @@ class SmartSlider extends GalleryPlugin {
 		if ( ! is_string( $text ) || '' === trim( $text ) || ! in_array( swiftling_mode(), array( 'probe', 'translate' ), true ) ) {
 			return $text;
 		}
-		if ( isset( $this->known()[ $text ] ) ) {
+		// A slider the plugin printed names itself; a text alone is looked up in every slider.
+		$known = array();
+		if ( preg_match_all( '/\bdata-ssid="(\d+)"/', $text, $sliders ) ) {
+			foreach ( array_unique( array_map( 'intval', $sliders[1] ) ) as $slider ) {
+				$known += $this->known( $slider );
+			}
+		} else {
+			$known = $this->known( 0 );
+		}
+		if ( isset( $known[ $text ] ) ) {
 			return $this->ownText( 'all', $text );
 		}
-		return false !== strpos( $text, '<' ) ? $this->replaceTexts( $text, 'all', array_keys( $this->known() ) ) : $text;
+		if ( false === strpos( $text, '<' ) || ! $known ) {
+			return $text;
+		}
+		return $this->replaceTexts( $this->translateLayers( $text, array_keys( $known ) ), 'all', array_keys( $known ) );
 	}
 
 	/**
-	 * Returns the texts of the plugin's slides, by their words.
+	 * Returns a slider the plugin printed with the texts of its headings and text layers in the mode of
+	 * the moment. Each is found by its words in the element that holds it, as the plugin changed it, and
+	 * its translation is printed as the plugin prints a text: a heading with <br> for a line break, a
+	 * text through wpautop with the plugin's own <p>, each with the tags the plugin keeps. A text that
+	 * stays as it was keeps the plugin's markup.
 	 *
+	 * @param string   $html  The slider, as the plugin printed it.
+	 * @param string[] $texts The texts of its slides.
+	 */
+	private function translateLayers( string $html, array $texts ): string {
+		$by_words = array();
+		foreach ( $texts as $text ) {
+			$words = self::words( $text );
+			if ( '' !== $words && ! isset( $by_words[ $words ] ) ) {
+				$by_words[ $words ] = $text;
+			}
+		}
+		$translate = function ( string $printed ) use ( $by_words ): ?string {
+			$text = $by_words[ self::words( $printed ) ] ?? null;
+			if ( null === $text ) {
+				return null;
+			}
+			$translated = $this->ownText( 'all', $text );
+			return is_string( $translated ) && $translated !== $text ? str_replace( array( "\r\n", "\r" ), "\n", $translated ) : null;
+		};
+
+		// A heading: its element, with the plugin's link around the text when the heading has one. Where a
+		// pattern gives up, on a slider too long for it, the slider stays as it was.
+		$headings = preg_replace_callback(
+			'#(<(h[1-6]|div|blockquote)\b[^>]*\bclass="[^"]*\bn2-ss-item-content n2-ss-text n2-ow"[^>]*>)(<a\b[^>]*>)?((?:(?!</?(?:div|h[1-6]|blockquote|p)\b).)*?)((?(3)</a>))(</\2>)#su',
+			static function ( $found ) use ( $translate ) {
+				$translated = $translate( $found[4] );
+				if ( null === $translated ) {
+					return $found[0];
+				}
+				return $found[1] . $found[3] . str_replace( "\n", '<br>', self::keepTags( $translated, false ) ) . $found[5] . $found[6];
+			},
+			$html
+		);
+		$html     = is_string( $headings ) ? $headings : $html;
+
+		// A text: one element for each of desktop, tablet and phone, its paragraphs inside.
+		$texts = preg_replace_callback(
+			'#(<div class="n2-ss-item-content n2-ss-text n2-ow-all">)((?:\s*<div\b[^>]*>(?:(?!</?div\b).)*</div>)+)(\s*</div>)#su',
+			static function ( $item ) use ( $translate ) {
+				$devices = preg_replace_callback(
+					'#(<div\b[^>]*>)((?:(?!</?div\b).)*)(</div>)#su',
+					static function ( $found ) use ( $translate ) {
+						$translated = $translate( $found[2] );
+						if ( null === $translated ) {
+							return $found[0];
+						}
+						$open  = preg_match( '#<(p|ss-p)\b[^>]*>#', $found[2], $tag ) ? $tag[0] : '<p>';
+						$close = isset( $tag[1] ) ? '</' . $tag[1] . '>' : '</p>';
+						return $found[1] . str_replace( array( '<p>', '</p>' ), array( $open, $close ), wpautop( self::keepTags( $translated, true ) ) ) . $found[3];
+					},
+					$item[2]
+				);
+				return is_string( $devices ) ? $item[1] . $devices . $item[3] : $item[0];
+			},
+			$html
+		);
+		return is_string( $texts ) ? $texts : $html;
+	}
+
+	/**
+	 * Returns the words of a text, as printed or as saved: without its tags, its entities read, its
+	 * spaces and line breaks one space each.
+	 *
+	 * @param string $html The text.
+	 */
+	private static function words( string $html ): string {
+		$text = html_entity_decode( (string) preg_replace( '/<[^>]*>/', ' ', $html ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		return trim( (string) preg_replace( '/\s+/u', ' ', $text ) );
+	}
+
+	/**
+	 * Returns a translation with only the tags the plugin keeps in a heading, or in a text, and its
+	 * ampersands written as entities, as the plugin prints its own texts.
+	 *
+	 * @param string $text      The translation.
+	 * @param bool   $paragraphs Whether it is a text, which keeps <p> too.
+	 */
+	private static function keepTags( string $text, bool $paragraphs ): string {
+		$tags = array_merge( self::INLINE_TAGS, $paragraphs ? array( 'p' ) : array() );
+		return wp_kses( $text, array_intersect_key( wp_kses_allowed_html( 'post' ), array_flip( $tags ) ) + array_fill_keys( $tags, array() ) );
+	}
+
+	/**
+	 * Returns the texts of the plugin's slides, by their words: of one slider, or of the published slides
+	 * of all.
+	 *
+	 * @param int $slider The slider, or 0 for all.
 	 * @return array<string, true>
 	 */
-	private function known(): array {
-		if ( null === $this->known ) {
-			$this->known = array();
-			foreach ( $this->slides( 0 ) as $slide ) {
+	private function known( int $slider ): array {
+		if ( ! isset( $this->known[ $slider ] ) ) {
+			$this->known[ $slider ] = array();
+			foreach ( $this->slides( $slider ) as $slide ) {
 				foreach ( self::slideTexts( $slide ) as $text ) {
-					$this->known[ $text ] = true;
+					$this->known[ $slider ][ $text ] = true;
 				}
 			}
 		}
-		return $this->known;
+		return $this->known[ $slider ];
 	}
 
 	/**
@@ -143,7 +268,8 @@ class SmartSlider extends GalleryPlugin {
 	}
 
 	/**
-	 * Adds the texts of the items of layers, at any depth.
+	 * Adds the texts of the items of layers, at any depth: a text's tablet and phone versions where the
+	 * plugin prints them.
 	 *
 	 * @param mixed    $node  A layer, or a list of them.
 	 * @param string[] $texts Texts so far.
@@ -153,9 +279,15 @@ class SmartSlider extends GalleryPlugin {
 			return;
 		}
 		if ( isset( $node['item']['values'] ) && is_array( $node['item']['values'] ) ) {
+			$values = $node['item']['values'];
 			foreach ( self::ITEM_TEXTS as $name ) {
-				if ( isset( $node['item']['values'][ $name ] ) && is_string( $node['item']['values'][ $name ] ) ) {
-					$texts[] = $node['item']['values'][ $name ];
+				if ( isset( $values[ $name ] ) && is_string( $values[ $name ] ) ) {
+					$texts[] = $values[ $name ];
+				}
+			}
+			foreach ( self::DEVICE_TEXTS as $name => $switch ) {
+				if ( ! empty( $values[ $switch ] ) && isset( $values[ $name ] ) && is_string( $values[ $name ] ) ) {
+					$texts[] = $values[ $name ];
 				}
 			}
 		}
