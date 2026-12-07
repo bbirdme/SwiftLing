@@ -22,6 +22,22 @@ class FakeSmartSlider extends SmartSlider {
 	);
 
 	/**
+	 * The plugin's own translations of its texts in the language of the page, as a test sets them.
+	 *
+	 * @var array<string, string>
+	 */
+	public static $translations = array();
+
+	/**
+	 * Returns a text of the plugin's own in the language of the page, from the test's translations.
+	 *
+	 * @param string $text The text, in English.
+	 */
+	protected function pluginText( string $text ): string {
+		return esc_html( self::$translations[ $text ] ?? $text );
+	}
+
+	/**
 	 * Whether the plugin counts as active.
 	 */
 	public function isActive(): bool {
