@@ -4,7 +4,7 @@ Tags: multilingual, translation, machine translation, language switcher, woocomm
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.28
+Stable tag: 1.0.29
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -187,6 +187,9 @@ License: [MIT](https://opensource.org/licenses/MIT)
 Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons)
 
 == Changelog ==
+
+= 1.0.29 =
+* Smart Slider 3: a heading with a line break, a text with a line break or more than one paragraph, and the tablet and mobile versions of a text are translated; they stayed in the original language. On a site with many slides, the texts of the newest sliders are found too.
 
 = 1.0.28 =
 * TablePress: a changed translation of a table shows at once. TablePress keeps a table's HTML for visitors who are not signed in for a day, and they kept seeing the translation from before; SwiftLing now clears that copy of the table when one of its translations is saved.

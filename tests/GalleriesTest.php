@@ -621,4 +621,208 @@ class GalleriesTest extends TestCase {
 		$this->reset_state();
 		$this->assertSame( $html, $smart->translateText( $html ) );
 	}
+
+	/**
+	 * Adds a slider of Smart Slider 3 with one slide.
+	 *
+	 * @param array  $items The items of the slide's layers: type => values, as a list of pairs.
+	 * @param string $title The slide's title.
+	 * @return int The slider's ID.
+	 */
+	private function smart_slider( array $items, $title = 'Slajd' ) {
+		global $wpdb;
+		$layers = array();
+		foreach ( $items as $item ) {
+			$layers[] = array(
+				'type' => 'layer',
+				'item' => array(
+					'type'   => $item[0],
+					'values' => $item[1],
+				),
+			);
+		}
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery -- The tests' copy of the plugin's tables.
+		$wpdb->insert(
+			$wpdb->prefix . 'nextend2_smartslider3_sliders',
+			array(
+				'title'         => 'Slider',
+				'type'          => 'simple',
+				'slider_status' => 'published',
+			)
+		);
+		$slider = (int) $wpdb->insert_id;
+		$wpdb->insert(
+			$wpdb->prefix . 'nextend2_smartslider3_slides',
+			array(
+				'title'       => $title,
+				'slider'      => $slider,
+				'description' => '',
+				'slide'       => wp_json_encode(
+					array(
+						array(
+							'type'   => 'content',
+							'layers' => $layers,
+						),
+					)
+				),
+			)
+		);
+		// phpcs:enable
+		return $slider;
+	}
+
+	/**
+	 * Smart Slider 3, as the plugin prints its layers (copied from a site with Smart Slider 3.5.1): a
+	 * heading with a line break, which the plugin prints as <br>, inside a link or not; a text of two
+	 * paragraphs or with a line break, and one saved with its own <p>, which the plugin runs through its
+	 * own wpautop with classes on the <p>; the tablet and mobile versions of a text, offered only where
+	 * they are on. Each is one text in the editor, and prints translated in the plugin's shape, the
+	 * markup around it as it was; untranslated, the slider stays as printed.
+	 */
+	public function test_smart_slider_layers_as_the_plugin_prints_them() {
+		$smart  = Registry::get( 'smart-slider' );
+		$slider = $this->smart_slider(
+			array(
+				array( 'heading', array( 'heading' => 'Naslov u jednom retku' ) ),
+				array( 'heading', array( 'heading' => "Prvi red naslova\nDrugi red naslova" ) ),
+				array(
+					'heading',
+					array(
+						'heading' => "Prvi red poveznice\nDrugi red poveznice",
+						'href'    => 'https://example.org/x/',
+					),
+				),
+				array( 'text', array( 'content' => 'Jedan odlomak' ) ),
+				array( 'text', array( 'content' => "Prvi odlomak\n\nDrugi odlomak & još" ) ),
+				array( 'text', array( 'content' => "Prvi red\nDrugi red s <a href=\"https://example.org/y/\">poveznicom</a>" ) ),
+				array( 'text', array( 'content' => '<p>Spremljeni odlomak</p>' ) ),
+				array(
+					'text',
+					array(
+						'content'                => 'Za računalo',
+						'content-tablet-enabled' => 1,
+						'contenttablet'          => 'Za tablet',
+						'content-mobile-enabled' => 1,
+						'contentmobile'          => "Za mobitel\n\nDrugi za mobitel",
+					),
+				),
+				array(
+					'text',
+					array(
+						'content'                => 'Bez mobitela',
+						'content-mobile-enabled' => 0,
+						'contentmobile'          => 'Skriveni mobilni',
+					),
+				),
+			)
+		);
+		$units  = $this->units(
+			'smart-slider:' . $slider,
+			array(
+				'Slajd'                                   => 'Folie',
+				'Naslov u jednom retku'                   => 'Überschrift in einer Zeile',
+				"Prvi red naslova\nDrugi red naslova"     => "Erste Zeile der Überschrift\nZweite Zeile der Überschrift",
+				"Prvi red poveznice\nDrugi red poveznice" => "Erste Zeile des Links\nZweite Zeile des Links",
+				'Jedan odlomak'                           => 'Ein Absatz',
+				"Prvi odlomak\n\nDrugi odlomak & još"     => "Erster Absatz\n\nZweiter Absatz & mehr",
+				"Prvi red\nDrugi red s <a href=\"https://example.org/y/\">poveznicom</a>" => "Erste Zeile\nZweite Zeile mit <a href=\"https://example.org/y/\">Link</a>",
+				'<p>Spremljeni odlomak</p>'               => '<p>Gespeicherter Absatz</p>',
+				'Za računalo'                             => 'Für den Computer',
+				'Za tablet'                               => 'Für das Tablet',
+				"Za mobitel\n\nDrugi za mobitel"          => "Für das Handy\n\nZweiter für das Handy",
+			)
+		);
+		$this->assertSame(
+			array(
+				'Slajd',
+				'Naslov u jednom retku',
+				"Prvi red naslova\nDrugi red naslova",
+				"Prvi red poveznice\nDrugi red poveznice",
+				'Jedan odlomak',
+				"Prvi odlomak\n\nDrugi odlomak & još",
+				"Prvi red\nDrugi red s <a href=\"https://example.org/y/\">poveznicom</a>",
+				'<p>Spremljeni odlomak</p>',
+				'Za računalo',
+				'Za tablet',
+				"Za mobitel\n\nDrugi za mobitel",
+				'Bez mobitela',
+			),
+			array_keys( $units ),
+			'Each text whole, the tablet and mobile ones only where they are on'
+		);
+
+		$p    = '<p class="n2-font-b-paragraph   ">';
+		$html = '<div class="n2-section-smartslider" data-ssid="' . $slider . '"><div class="n2-ss-slide" data-title="Slajd">'
+			. '<div id="n2-ss-1item1" class="n2-font-a-hover   n2-ss-item-content n2-ss-text n2-ow" style="display:block;">Naslov u jednom retku</div>'
+			. '<div id="n2-ss-1item2" class="n2-font-a-hover   n2-ss-item-content n2-ss-text n2-ow" style="display:block;">Prvi red naslova<br>Drugi red naslova</div>'
+			. '<div id="n2-ss-1item3" class="  n2-ss-item-content n2-ss-text n2-ow" style="display:block;"><a class="n2-ow n2-font-a-hover " style="display:block;" href="https://example.org/x/">Prvi red poveznice<br>Drugi red poveznice</a></div>'
+			. '<div class="n2-ss-item-content n2-ss-text n2-ow-all"><div class="">' . $p . "Jedan odlomak</p>\n</div></div>"
+			. '<div class="n2-ss-item-content n2-ss-text n2-ow-all"><div class="">' . $p . "Prvi odlomak</p>\n" . $p . "Drugi odlomak &amp; još</p>\n</div></div>"
+			. '<div class="n2-ss-item-content n2-ss-text n2-ow-all"><div class="">' . $p . "Prvi red<br />\nDrugi red s <a href=\"https://example.org/y/\">poveznicom</a></p>\n</div></div>"
+			. '<div class="n2-ss-item-content n2-ss-text n2-ow-all"><div class="">' . $p . "Spremljeni odlomak</p>\n</div></div>"
+			. '<div class="n2-ss-item-content n2-ss-text n2-ow-all">'
+			. '<div data-hide-desktoplandscape="1" data-hide-desktopportrait="1" data-hide-tabletlandscape="1" data-hide-tabletportrait="1">' . $p . "Za mobitel</p>\n" . $p . "Drugi za mobitel</p>\n</div>"
+			. '<div class="" data-hide-desktoplandscape="1" data-hide-desktopportrait="1" data-hide-mobilelandscape="1" data-hide-mobileportrait="1"><p class="n2-font-b-paragraph  ">' . "Za tablet</p>\n</div>"
+			. '<div class="" data-hide-mobilelandscape="1" data-hide-mobileportrait="1" data-hide-tabletlandscape="1" data-hide-tabletportrait="1">' . $p . "Za računalo</p>\n</div></div>"
+			. '</div></div>';
+
+		$this->show_in( 'de' );
+		$this->assertSame(
+			'<div class="n2-section-smartslider" data-ssid="' . $slider . '"><div class="n2-ss-slide" data-title="Folie">'
+			. '<div id="n2-ss-1item1" class="n2-font-a-hover   n2-ss-item-content n2-ss-text n2-ow" style="display:block;">Überschrift in einer Zeile</div>'
+			. '<div id="n2-ss-1item2" class="n2-font-a-hover   n2-ss-item-content n2-ss-text n2-ow" style="display:block;">Erste Zeile der Überschrift<br>Zweite Zeile der Überschrift</div>'
+			. '<div id="n2-ss-1item3" class="  n2-ss-item-content n2-ss-text n2-ow" style="display:block;"><a class="n2-ow n2-font-a-hover " style="display:block;" href="https://example.org/x/">Erste Zeile des Links<br>Zweite Zeile des Links</a></div>'
+			. '<div class="n2-ss-item-content n2-ss-text n2-ow-all"><div class="">' . $p . "Ein Absatz</p>\n</div></div>"
+			. '<div class="n2-ss-item-content n2-ss-text n2-ow-all"><div class="">' . $p . "Erster Absatz</p>\n" . $p . "Zweiter Absatz &amp; mehr</p>\n</div></div>"
+			. '<div class="n2-ss-item-content n2-ss-text n2-ow-all"><div class="">' . $p . "Erste Zeile<br />\nZweite Zeile mit <a href=\"https://example.org/y/\">Link</a></p>\n</div></div>"
+			. '<div class="n2-ss-item-content n2-ss-text n2-ow-all"><div class="">' . $p . "Gespeicherter Absatz</p>\n</div></div>"
+			. '<div class="n2-ss-item-content n2-ss-text n2-ow-all">'
+			. '<div data-hide-desktoplandscape="1" data-hide-desktopportrait="1" data-hide-tabletlandscape="1" data-hide-tabletportrait="1">' . $p . "Für das Handy</p>\n" . $p . "Zweiter für das Handy</p>\n</div>"
+			. '<div class="" data-hide-desktoplandscape="1" data-hide-desktopportrait="1" data-hide-mobilelandscape="1" data-hide-mobileportrait="1"><p class="n2-font-b-paragraph  ">' . "Für das Tablet</p>\n</div>"
+			. '<div class="" data-hide-mobilelandscape="1" data-hide-mobileportrait="1" data-hide-tabletlandscape="1" data-hide-tabletportrait="1">' . $p . "Für den Computer</p>\n</div></div>"
+			. '</div></div>',
+			$smart->translateText( $html )
+		);
+		$this->reset_state();
+		$this->assertSame( $html, $smart->translateText( $html ), 'The original as printed' );
+	}
+
+	/**
+	 * Smart Slider 3: a slider is translated from the texts of its own slides, so on a site with more
+	 * slides than are read at once the newest slider is translated too.
+	 */
+	public function test_smart_slider_reads_the_slider_it_prints() {
+		global $wpdb;
+		$smart = Registry::get( 'smart-slider' );
+		$this->smart_slider( array( array( 'heading', array( 'heading' => 'Stari slajd' ) ) ) );
+		$rows = implode( ',', array_fill( 0, FakeSmartSlider::SLIDES_LIMIT, "('Punjenje', 0, 1, '', '[]')" ) );
+		$wpdb->query( "INSERT INTO {$wpdb->prefix}nextend2_smartslider3_slides ( title, slider, published, description, slide ) VALUES {$rows}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The tests' copy of the plugin's tables, fixed values.
+		$slider = $this->smart_slider( array( array( 'heading', array( 'heading' => 'Najnoviji slajd' ) ) ) );
+		$this->units( 'smart-slider:' . $slider, array( 'Najnoviji slajd' => 'Neueste Folie' ) );
+
+		$this->show_in( 'de' );
+		$item = '<div id="n2-ss-1item1" class="n2-ss-item-content n2-ss-text n2-ow" style="display:block;">%s</div>';
+		$this->assertSame(
+			'<div class="n2-section-smartslider" data-ssid="' . $slider . '">' . sprintf( $item, 'Neueste Folie' ) . '</div>',
+			$smart->translateText( '<div class="n2-section-smartslider" data-ssid="' . $slider . '">' . sprintf( $item, 'Najnoviji slajd' ) . '</div>' )
+		);
+	}
+
+	/**
+	 * Smart Slider 3 with its setting for stronger CSS on: the plugin prints a text's paragraphs as
+	 * <ss-p>, and the translation keeps them.
+	 */
+	public function test_smart_slider_text_with_stronger_css() {
+		$smart  = Registry::get( 'smart-slider' );
+		$slider = $this->smart_slider( array( array( 'text', array( 'content' => "Prvi odlomak\n\nDrugi odlomak" ) ) ) );
+		$this->units( 'smart-slider:' . $slider, array( "Prvi odlomak\n\nDrugi odlomak" => "Erster Absatz\n\nZweiter Absatz" ) );
+
+		$this->show_in( 'de' );
+		$item = '<div class="n2-section-smartslider" data-ssid="' . $slider . '"><div class="n2-ss-item-content n2-ss-text n2-ow-all"><div class="">%s</div></div></div>';
+		$p    = '<ss-p class="n2-font-b-paragraph   ">';
+		$this->assertSame(
+			sprintf( $item, $p . "Erster Absatz</ss-p>\n" . $p . "Zweiter Absatz</ss-p>\n" ),
+			$smart->translateText( sprintf( $item, $p . "Prvi odlomak</ss-p>\n" . $p . "Drugi odlomak</ss-p>\n" ) )
+		);
+	}
 }
