@@ -60,6 +60,17 @@ class ReadmeTest extends TestCase {
 	}
 
 	/**
+	 * The name in the first line of readme.txt is the plugin's name in its header: wordpress.org
+	 * shows the one, the Plugins screen the other, and Plugin Check reports them when they differ.
+	 */
+	public function test_readme_and_header_name_the_plugin_alike() {
+		$first  = strtok( (string) file_get_contents( SWIFTLING_DIR . 'readme.txt' ), "\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file of the plugin itself.
+		$header = get_file_data( SWIFTLING_DIR . 'swiftling.php', array( 'name' => 'Plugin Name' ) );
+		$this->assertMatchesRegularExpression( '/^=== .+ ===$/', trim( (string) $first ) );
+		$this->assertSame( $header['name'], trim( (string) $first, " =\r" ) );
+	}
+
+	/**
 	 * What wordpress.org takes: at most five tags, a short description of at most 150 characters,
 	 * and the wordpress.org usernames of the contributors.
 	 */
