@@ -117,6 +117,27 @@ class ProbeRequestTest extends TestCase {
 	}
 
 	/**
+	 * The marked page notes, from the start of its head, what its scripts take off the page, so the
+	 * check in the browser reads it too, as the check on the server reads the page as printed: the
+	 * cart block of a shop takes the texts of its empty cart off the page while the editor's own
+	 * cart holds something, and the editor did not offer the texts every visitor with an empty cart
+	 * reads. The browser's check reads the notes under the name the page writes them to.
+	 */
+	public function test_marked_page_notes_what_scripts_take_off() {
+		ob_start();
+		swiftling_print_probe_watch();
+		$html = ob_get_clean();
+
+		$this->assertMatchesRegularExpression( '~^<script id="swiftling-probe-watch">.*</script>\s*$~s', $html );
+		$this->assertStringContainsString( 'MutationObserver', $html );
+		$this->assertStringContainsString( 'swiftlingRemoved', $html );
+		$this->assertDoesNotMatchRegularExpression( '~zqk\d+kqz~i', $html, 'The script holds no marker the check would read as a value' );
+
+		$check = (string) file_get_contents( SWIFTLING_DIR . 'assets/js/page-check.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local source file of the plugin.
+		$this->assertStringContainsString( 'swiftlingRemoved', $check );
+	}
+
+	/**
 	 * While a page checks, meta and option writes change nothing.
 	 */
 	public function test_writes_are_refused() {

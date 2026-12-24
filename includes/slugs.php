@@ -1017,6 +1017,12 @@ function &swiftling_slug_request() {
  * Puts back the original slug for every translated slug in the address of a request in another
  * language, just before WordPress reads it. An earlier translated slug counts too.
  *
+ * A request to the REST API keeps its address: its route is a name in the code, never a slug,
+ * although it may be answered in a language, see swiftling_rest_reads() and
+ * swiftling_sent_form_language(). WooCommerce's Store API is asked in the language of the page its
+ * checkout block is on; with a checkout page translated as "checkout", WordPress read the route
+ * /wc/store/v1/checkout with the page's original slug, which is no route.
+ *
  * @param bool $parse Whether WordPress reads the request.
  * @return bool
  */
@@ -1029,7 +1035,7 @@ function swiftling_untranslate_request( $parse ) {
 	);
 
 	$state = &swiftling_state();
-	if ( ! $parse || 'translate' !== $state['mode'] || '' === $state['locale'] || ! isset( $_SERVER['REQUEST_URI'] ) || ! swiftling_has_slugs( $state['locale'] ) ) {
+	if ( ! $parse || 'translate' !== $state['mode'] || '' === $state['locale'] || ! isset( $_SERVER['REQUEST_URI'] ) || swiftling_is_rest_address() || ! swiftling_has_slugs( $state['locale'] ) ) {
 		return $parse;
 	}
 	// Sanitized as a URL, as everywhere else the address is read: esc_url_raw() leaves out line breaks

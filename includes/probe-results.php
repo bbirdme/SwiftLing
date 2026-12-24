@@ -1237,8 +1237,10 @@ function swiftling_official_translations( $locale, $texts ) {
 			$translation = $translations->translate( $text['t'], $context );
 			$code        = $text['t'];
 		}
-		// Without a translation WordPress hands back the text as the code wrote it.
-		if ( ! is_string( $translation ) || '' === $translation || $translation === $code ) {
+		// Without a translation WordPress hands back the text as the code wrote it. A translation may
+		// read as the code does all the same, as British English keeps "Read more": the language's
+		// files tell the two apart.
+		if ( ! is_string( $translation ) || '' === $translation || ( $translation === $code && ! swiftling_has_official_entry( $text, (string) $context, $locale ) ) ) {
 			continue;
 		}
 		// Typographic quotes and dashes as characters, so the field shows them as a person types them.
@@ -1248,6 +1250,27 @@ function swiftling_official_translations( $locale, $texts ) {
 
 	restore_previous_locale();
 	return $found;
+}
+
+/**
+ * Whether the translation files WordPress loaded for a locale hold a text from code. WordPress's
+ * translate() hands back the text as the code wrote it both when the files have no translation and
+ * when they translate it so, as British English translates "Read more" as "Read more"; the files
+ * themselves answer false only for the first. Files a plugin hands WordPress in a form of its own,
+ * past the translation files WordPress reads, are not asked.
+ *
+ * @param array  $text    The text in the code: d (text domain), t (text or singular), and where
+ *                        they apply p (plural) and n (number).
+ * @param string $context Context, or an empty string.
+ * @param string $locale  Locale, e.g. en_GB.
+ * @return bool
+ */
+function swiftling_has_official_entry( $text, $context, $locale ) {
+	$files = WP_Translation_Controller::get_instance();
+	if ( isset( $text['p'] ) && is_string( $text['p'] ) ) {
+		return false !== $files->translate_plural( array( $text['t'], $text['p'] ), isset( $text['n'] ) ? (int) $text['n'] : 1, $context, $text['d'], $locale );
+	}
+	return false !== $files->translate( $text['t'], $context, $text['d'], $locale );
 }
 
 /**

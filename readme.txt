@@ -4,7 +4,7 @@ Tags: multilingual, translate, translation, language switcher, automatic transla
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.31
+Stable tag: 1.0.32
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -218,6 +218,12 @@ License: [MIT](https://opensource.org/licenses/MIT)
 Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons)
 
 == Changelog ==
+
+= 1.0.32 =
+* WooCommerce: an order can be placed in English again on a shop whose checkout page has the English address "checkout"; the checkout answered "No route was found matching the URL and request method." The same for a cart page with the English address "cart".
+* WooCommerce: the mini cart of a classic theme, such as Storefront, follows the language after switching languages.
+* Translation editor: a text whose official translation reads as in the code, as "Read more" in British English, counts as translated.
+* Translation editor: the WooCommerce cart page lists the texts of its empty cart also while your own cart holds something.
 
 = 1.0.31 =
 * The plugin's name is now "SwiftLing – Translate & Multilingual SEO", and its page on WordPress.org says more of what it does: sections on WooCommerce, Elementor and SwiftLing Pro, and more questions answered. Nothing else changes; the plugin's folder and settings stay as they are.

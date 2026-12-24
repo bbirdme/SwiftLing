@@ -106,6 +106,37 @@ class WooCommerceTest extends TestCase {
 	}
 
 	/**
+	 * The mini cart of a classic theme is kept in the browser under keys the plugin makes from the
+	 * site's address, the same in every language: switched to another language, the mini cart showed
+	 * the last language's texts and links. Each language keeps it under keys of its own; the original
+	 * keeps the plugin's.
+	 */
+	public function test_mini_cart_is_kept_per_language() {
+		$shop = $this->shop();
+		$shop->register();
+		$keys = static function () {
+			return array(
+				apply_filters( 'woocommerce_cart_fragment_name', 'wc_fragments_abc' ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The plugin's own filter, as it runs it.
+				apply_filters( 'woocommerce_cart_hash_key', 'wc_cart_hash_abc' ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- As above.
+			);
+		};
+
+		$this->assertSame( array( 'wc_fragments_abc', 'wc_cart_hash_abc' ), $keys(), 'The original' );
+		$this->show_in( 'de' );
+		$german = $keys();
+		$this->show_in( 'fr' );
+		$french = $keys();
+		$this->reset_state();
+
+		foreach ( array( 0, 1 ) as $which ) {
+			$all = array( $keys()[ $which ], $german[ $which ], $french[ $which ] );
+			$this->assertSame( $all, array_unique( $all ), 'A key of its own in each language' );
+		}
+		$this->assertStringStartsWith( 'wc_fragments_abc', $german[0] );
+		$this->assertStringStartsWith( 'wc_cart_hash_abc', $german[1] );
+	}
+
+	/**
 	 * The name of an attribute is a text of its list, offered first in the editor of the list on the
 	 * screen of categories and tags, and translated where the shop shows it, with the right to edit
 	 * the terms of the list.

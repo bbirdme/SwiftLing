@@ -324,6 +324,39 @@ class SlugsTest extends TestCase {
 	}
 
 	/**
+	 * A request to the REST API keeps its route as asked, also in a language where a post's slug is
+	 * a word of the route. WooCommerce's Store API is asked in the language of the page it is sent
+	 * from; with the checkout page "kasse" in the original and "checkout" in English, WordPress read
+	 * /wc/store/v1/checkout as /wc/store/v1/kasse, which is no route, and no order could be placed in
+	 * English. A route is a name in the code, never a slug.
+	 */
+	public function test_rest_route_keeps_its_words() {
+		$this->slug( 'kontakt', 'checkout' );
+		$this->slug( 'tim', 'cart' );
+		$this->in_folder( 'de' );
+		// The route is a query variable WordPress adds on init, as every request has it.
+		rest_api_init();
+		// WordPress answers a REST request as soon as it has read the route, and ends the request.
+		remove_action( 'parse_request', 'rest_api_loaded' );
+
+		$routes = array(
+			'/wp-json/wc/store/v1/checkout?__experimental_calc_totals=true' => '/wc/store/v1/checkout',
+			'/wp-json/wc/store/v1/cart/add-item' => '/wc/store/v1/cart/add-item',
+			'/de/wp-json/wc/store/v1/checkout'   => '/wc/store/v1/checkout',
+		);
+		foreach ( $routes as $asked => $route ) {
+			$this->go_to( 'http://example.org' . $asked );
+			$this->assertSame( $route, $GLOBALS['wp']->query_vars['rest_route'], $asked );
+			$this->assertSame( $asked, wp_unslash( $_SERVER['REQUEST_URI'] ), $asked ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Compared, not used.
+		}
+		add_action( 'parse_request', 'rest_api_loaded' );
+
+		// A page of the site still finds its post by the translated slug.
+		$this->go_to( 'http://example.org/de/checkout/' );
+		$this->assertSame( $this->ids['kontakt'], get_queried_object_id() );
+	}
+
+	/**
 	 * The address a translated slug is read from is sanitized as a URL: the page is found, the rest of
 	 * the request sees no tags and no line breaks, and a slug in another script is kept.
 	 */

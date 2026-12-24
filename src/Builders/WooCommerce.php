@@ -41,7 +41,8 @@ defined( 'ABSPATH' ) || exit;
  * An order placed with the checkout block is received on the page in the language it was placed
  * from, see filterOrderReceivedUrl(). The cart and checkout name products in the visitor's
  * language, see filterProductName(), also the blocks, which ask the plugin's Store API from the
- * page (sendingRoutes()); an order keeps the names as stored.
+ * page (sendingRoutes()); an order keeps the names as stored. The mini cart of a classic theme is
+ * kept in the visitor's browser apart for each language, see filterCartStorageKey().
  *
  * An attribute of one product alone, not a list, is named in the product's own data; it is no
  * list and is left as it is here.
@@ -111,6 +112,32 @@ class WooCommerce extends Builder {
 		add_action( 'woocommerce_checkout_create_order_line_item', array( $this, 'keepOriginalItemName' ), 10, 3 );
 		// The title the plugin builds for a variation and stores: always in the original.
 		add_filter( 'woocommerce_product_variation_title', array( $this, 'filterVariationTitle' ), 10, 3 );
+		// Where the mini cart is kept in the visitor's browser: a place of its own for each language.
+		add_filter( 'woocommerce_cart_fragment_name', array( $this, 'filterCartStorageKey' ) );
+		add_filter( 'woocommerce_cart_hash_key', array( $this, 'filterCartStorageKey' ) );
+	}
+
+	/**
+	 * Returns a key the plugin keeps the mini cart of a classic theme under in the visitor's
+	 * browser, for the language of the page. The plugin makes its keys from the site's address,
+	 * the same in every language, and shows the mini cart from what it kept there until the cart
+	 * changes: a visitor who switched to another language read the mini cart in the last one, with
+	 * its links. The cart itself is the same in every language; only what shows it is kept apart,
+	 * so the mini cart is fetched again in a language it was not kept in yet. The original keeps the
+	 * plugin's keys, and with them what visitors' browsers kept before.
+	 *
+	 * Both keys go together: the plugin shows what it kept when the cart's hash it kept matches the
+	 * cart, so a language that kept only its own copy of the mini cart would show an old one.
+	 *
+	 * @param mixed $key Key, as the plugin makes it: wc_fragments_… or wc_cart_hash_….
+	 * @return mixed
+	 */
+	public function filterCartStorageKey( $key ) {
+		$state = &swiftling_state();
+		if ( ! is_string( $key ) || 'translate' !== swiftling_mode() || '' === $state['language'] ) {
+			return $key;
+		}
+		return $key . '_' . $state['language'];
 	}
 
 	/**
