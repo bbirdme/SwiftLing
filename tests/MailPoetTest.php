@@ -7,14 +7,20 @@
 
 namespace SwiftLing\Tests;
 
+use MailPoet\API\API;
+use MailPoet\Entities\SubscriberEntity;
+use SwiftLing\Builders\MailPoet as MailPoetLists;
 use SwiftLing\Builders\Registry;
 use SwiftLing\Forms\MailPoet;
 
 require_once __DIR__ . '/stubs/FakeMailPoet.php';
+require_once __DIR__ . '/stubs/FakeMailPoetLists.php';
 
 /**
  * What SwiftLing translates of MailPoet: the texts of a form's blocks and its message after
- * subscribing, offered by form, and put into the HTML the plugin printed, wherever it printed it.
+ * subscribing, offered by form, and put into the HTML the plugin printed, wherever it printed it; the
+ * names of its lists and the labels and choices of its custom fields, offered once, in its forms and on
+ * the page to manage a subscription; and the language a visitor subscribed in, kept as a tag.
  */
 class MailPoetTest extends TestCase {
 
@@ -24,6 +30,13 @@ class MailPoetTest extends TestCase {
 	 * @var FakeMailPoet
 	 */
 	private $mailpoet;
+
+	/**
+	 * The class of the plugin's lists and custom fields.
+	 *
+	 * @var FakeMailPoetLists
+	 */
+	private $lists;
 
 	/**
 	 * The blocks of the form of the tests: a paragraph, a field with a value it is filled with, and a
@@ -70,13 +83,21 @@ class MailPoetTest extends TestCase {
 			)
 		);
 		$this->mailpoet = new FakeMailPoet();
+		$this->lists    = new FakeMailPoetLists();
 		$builders       = array();
 		foreach ( Registry::all() as $id => $builder ) {
-			$builders[ $id ] = $builder instanceof MailPoet ? $this->mailpoet : $builder;
+			if ( $builder instanceof MailPoet ) {
+				$builder = $this->mailpoet;
+			} elseif ( $builder instanceof MailPoetLists ) {
+				$builder = $this->lists;
+			}
+			$builders[ $id ] = $builder;
 		}
 		self::set_static( Registry::class, 'builders', $builders );
 		self::reset_static( Registry::class, 'active' );
 		$this->mailpoet->register();
+		$this->lists->register();
+		API::$tags = array();
 	}
 
 	/**
@@ -90,10 +111,12 @@ class MailPoetTest extends TestCase {
 
 	/**
 	 * Returns a form as the plugin prints it: its blocks rendered, and the message after subscribing.
+	 *
+	 * @param array|null $body The blocks, if not those of the tests.
 	 */
-	private function printed() {
+	private function printed( $body = null ) {
 		$renderer = new \MailPoet\Form\Renderer();
-		return '<form class="mailpoet_form"><input type="hidden" name="data[form_id]" value="1" />' . $renderer->renderBlocks( $this->body, array(), 1 ) . "<div class=\"mailpoet_message\"><p class=\"mailpoet_validate_success\" style=\"display:none;\">Provjerite poštu.\n</p></div></form>";
+		return '<form class="mailpoet_form"><input type="hidden" name="data[form_id]" value="1" />' . $renderer->renderBlocks( $body ?? $this->body, array(), 1 ) . "<div class=\"mailpoet_message\"><p class=\"mailpoet_validate_success\" style=\"display:none;\">Provjerite poštu.\n</p></div></form>";
 	}
 
 	/**
@@ -185,5 +208,222 @@ class MailPoetTest extends TestCase {
 		$this->mailpoet->endFooter();
 		$this->assertStringContainsString( '<label>Vorname</label>', (string) ob_get_clean() );
 		$this->assertSame( $level, ob_get_level() );
+	}
+
+	/**
+	 * Returns the texts the subject of the plugin's lists and custom fields offers, by their originals.
+	 *
+	 * @return array<string, array>
+	 */
+	private function lists_units() {
+		$units = array();
+		foreach ( swiftling_save_field_list( swiftling_subject( 'mailpoet-lists' ) )['units'] as $unit ) {
+			$units[ $unit['v'] ] = $unit;
+		}
+		return $units;
+	}
+
+	/**
+	 * Translates names of lists, labels and choices of custom fields into German.
+	 *
+	 * @param array<string, string> $texts Original => German.
+	 */
+	private function translate_lists( array $texts ) {
+		$units = $this->lists_units();
+		foreach ( $texts as $original => $text ) {
+			$this->translate( $units[ $original ]['o'], $units[ $original ]['p'], $original, 'de', $text );
+		}
+	}
+
+	/**
+	 * The names of the plugin's lists and what a visitor reads of each, and the labels and choices of its
+	 * custom fields, are offered once, on a subject of their own: not the description of a list the
+	 * plugin's screens show, nor lists of other kinds or in its bin.
+	 */
+	public function test_lists_and_fields_offered() {
+		$units = $this->lists_units();
+		$this->assertSame( array( 'Vrtni savjeti', 'Jednom mjesečno.', 'Sajam biljaka', 'Što uzgajate?', 'Ruže', 'Povrće & začini', 'Veličina vrta', 'Mali', 'Veliki', 'Ponude', 'Šaljite mi ponude sjemena', 'Grad' ), array_keys( $units ) );
+		$this->assertSame( 'List Vrtni savjeti › Name', Registry::fieldLabel( $units['Vrtni savjeti']['o'], $units['Vrtni savjeti']['p'] ) );
+		$this->assertSame( 'List Vrtni savjeti › Description', Registry::fieldLabel( $units['Jednom mjesečno.']['o'], $units['Jednom mjesečno.']['p'] ) );
+		$this->assertSame( 'Field Interes › Label', Registry::fieldLabel( $units['Što uzgajate?']['o'], $units['Što uzgajate?']['p'] ) );
+		$this->assertSame( 'Field Interes › Choice', Registry::fieldLabel( $units['Ruže']['o'], $units['Ruže']['p'] ) );
+		$this->assertSame( 'Field Grad › Label', Registry::fieldLabel( $units['Grad']['o'], $units['Grad']['p'] ), 'A field without a label shows its name' );
+		$this->assertSame( 'Interes › Label', Registry::fieldLabel( 'mailpoet:1', 'form/texts/fields/1/label' ), "A custom field's block in a form, by the field's name" );
+		$this->assertSame( 'First name › Label', Registry::fieldLabel( 'mailpoet:1', 'form/texts/fields/first_name/label' ) );
+	}
+
+	/**
+	 * Translated, a form shows the names of the lists a visitor chooses from and the choices of its
+	 * custom fields in the language of the page, also where its own texts are rendered again; the value
+	 * of a choice, which the plugin keeps with the subscriber, stays in the original, and so does a name
+	 * without a translation. Translating twice changes nothing more; the original stays.
+	 */
+	public function test_form_lists_and_choices_translated() {
+		global $wpdb;
+		$body = array_merge(
+			$this->body,
+			array(
+				array(
+					'type'   => 'segment',
+					'id'     => 'segments',
+					'params' => array(
+						'label'  => 'Liste:',
+						'values' => array( array( 'id' => '2' ), array( 'id' => '3' ) ),
+					),
+				),
+				array(
+					'type'   => 'select',
+					'id'     => '1',
+					'params' => array(
+						'label'  => 'Što uzgajate?',
+						'values' => array( array( 'value' => 'Ruže' ), array( 'value' => 'Povrće & začini' ) ),
+					),
+				),
+				array(
+					'type'   => 'radio',
+					'id'     => '2',
+					'params' => array(
+						'label'  => 'Veličina vrta',
+						'values' => array( array( 'value' => 'Mali' ), array( 'value' => 'Veliki' ) ),
+					),
+				),
+				array(
+					'type'   => 'checkbox',
+					'id'     => '3',
+					'params' => array(
+						'label'  => 'Ponude',
+						'values' => array( array( 'value' => 'Šaljite mi ponude sjemena' ) ),
+					),
+				),
+			)
+		);
+		$wpdb->update( $wpdb->prefix . 'mailpoet_forms', array( 'body' => serialize( $body ) ), array( 'id' => 1 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- The tests' form, as the plugin stores it.
+		$this->translate_form();
+		$this->translate_lists(
+			array(
+				'Vrtni savjeti'             => 'Gartentipps',
+				'Ruže'                      => 'Rosen',
+				'Povrće & začini'           => 'Gemüse & Kräuter',
+				'Mali'                      => 'Klein',
+				'Šaljite mi ponude sjemena' => 'Schicken Sie mir Saatgut-Angebote',
+			)
+		);
+		$page = $this->printed( $body );
+
+		$this->show_in( 'de' );
+		$html = apply_filters( 'mailpoet_form_widget_post_process', $page, array( 'form_id' => 1 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The plugin's own filter, as it runs it.
+		$this->assertStringContainsString( '<label>Vorname</label>', $html, 'Its own texts, rendered again' );
+		$this->assertMatchesRegularExpression( '#value="2" checked="checked" data-parsley-required="true" /> Gartentipps</label>#', $html );
+		$this->assertMatchesRegularExpression( '#value="3" checked="checked" data-parsley-required="true" /> Sajam biljaka</label>#', $html, 'Without a translation' );
+		$this->assertStringContainsString( '<option value="Ruže">Rosen</option><option value="Povrće &amp; začini">Gemüse &amp; Kräuter</option>', $html );
+		$this->assertMatchesRegularExpression( '#name="data\[cf_2\]" value="Mali" data-parsley-group="custom_field_2" /> Klein</label>#', $html );
+		$this->assertMatchesRegularExpression( '#name="data\[cf_2\]" value="Veliki" data-parsley-group="custom_field_2" /> Veliki</label>#', $html );
+		$this->assertMatchesRegularExpression( '#name="data\[cf_3\]" value="1" data-parsley-group="custom_field_3" /> Schicken Sie mir Saatgut-Angebote</label>#', $html );
+		$this->assertSame( $html, $this->mailpoet->translateMarkup( $html ), 'Translated twice' );
+
+		$this->reset_state();
+		$this->assertSame( $page, $this->mailpoet->translateMarkup( $page ), 'The original' );
+	}
+
+	/**
+	 * On the page to manage a subscription, the labels of custom fields and the names of lists with what
+	 * a visitor reads of each are in the language of the page, handed back to the plugin before it
+	 * renders the fields; the choices are translated in what it rendered, where it names its fields with
+	 * codes, and the choice the subscriber made stays chosen, with its value. The original stays.
+	 */
+	public function test_manage_page_translated() {
+		$this->translate_lists(
+			array(
+				'Vrtni savjeti'    => 'Gartentipps',
+				'Jednom mjesečno.' => 'Einmal im Monat.',
+				'Što uzgajate?'    => 'Was bauen Sie an?',
+				'Grad'             => 'Stadt',
+				'Ruže'             => 'Rosen',
+				'Mali'             => 'Klein',
+			)
+		);
+		$fields = array(
+			array(
+				'id'     => 'cf_1',
+				'type'   => 'select',
+				'params' => array(
+					'label'  => 'Što uzgajate?',
+					'values' => array( array( 'value' => 'Ruže' ), array( 'value' => 'Povrće & začini' ) ),
+					'value'  => 'Ruže',
+				),
+			),
+			array(
+				'id'     => 'cf_4',
+				'type'   => 'text',
+				'params' => array(
+					'required' => '',
+					'label'    => 'Grad',
+				),
+			),
+			array(
+				'id'     => 'segments',
+				'type'   => 'segment',
+				'params' => array(
+					'label'  => 'Your lists',
+					'values' => array(
+						array(
+							'id'                 => 2,
+							'name'               => 'Vrtni savjeti',
+							'is_checked'         => true,
+							'public_description' => 'Jednom mjesečno.',
+						),
+						array(
+							'id'                 => 3,
+							'name'               => 'Sajam biljaka',
+							'is_checked'         => false,
+							'public_description' => '',
+						),
+					),
+				),
+			),
+		);
+		$select = 'data[form_field_' . base64_encode( '67fc7d4b286b_cf_1' ) . ']'; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- As the plugin names the fields of the page.
+		$radio  = 'data[form_field_' . base64_encode( '97d3fa909637_cf_2' ) . ']'; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- As above.
+		$page   = '<form class="mailpoet-manage-subscription" method="post" action="/wp-admin/admin-post.php" novalidate><input type="hidden" name="action" value="mailpoet_subscription_update" />'
+			. '<div class="mailpoet_paragraph"><label class="mailpoet_select_label" >Što uzgajate?</label><select' . "\n      " . 'class="mailpoet_select"' . "\n      \n      " . 'name="' . $select . '" style=""><option value="">&#8211;</option><option value="Ruže" selected="selected">Ruže</option><option value="Povrće &amp; začini">Povrće &amp; začini</option></select></div>'
+			. '<label class="mailpoet_radio_label" for="mailpoet_radio_2" ><input type="radio" class="mailpoet_radio" id="mailpoet_radio_2" name="' . $radio . '" value="Mali" checked="checked"data-parsley-errors-container=".mailpoet_error_1dt9c" data-parsley-group="custom_field_cf_2" /> Mali</label>'
+			. '<select class="mailpoet_select" name="data[status]"><option value="subscribed" selected="selected">Subscribed</option></select></form>';
+
+		$this->assertSame( 11, has_filter( 'the_content', array( $this->lists, 'translatePage' ) ), 'After the plugin puts the page in the content (10)' );
+		$this->assertSame( $fields, apply_filters( 'mailpoet_manage_subscription_page_form_fields', $fields ), 'The original' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The plugin's own filter, as it runs it.
+		$this->assertSame( $page, $this->lists->translatePage( $page ), 'The original' );
+
+		$this->show_in( 'de' );
+		$translated = apply_filters( 'mailpoet_manage_subscription_page_form_fields', $fields ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The plugin's own filter, as it runs it.
+		$this->assertSame( 'Was bauen Sie an?', $translated[0]['params']['label'] );
+		$this->assertSame( $fields[0]['params']['values'], $translated[0]['params']['values'], 'The values of choices' );
+		$this->assertSame( 'Ruže', $translated[0]['params']['value'], 'What the subscriber chose' );
+		$this->assertSame( 'Stadt', $translated[1]['params']['label'] );
+		$this->assertSame( 'Gartentipps', $translated[2]['params']['values'][0]['name'] );
+		$this->assertSame( 'Einmal im Monat.', $translated[2]['params']['values'][0]['public_description'] );
+		$this->assertSame( 'Sajam biljaka', $translated[2]['params']['values'][1]['name'], 'Without a translation' );
+		$this->assertSame( 2, $translated[2]['params']['values'][0]['id'] );
+
+		$html = $this->lists->translatePage( $page );
+		$this->assertStringContainsString( '<option value="Ruže" selected="selected">Rosen</option><option value="Povrće &amp; začini">Povrće &amp; začini</option>', $html );
+		$this->assertStringContainsString( 'value="Mali" checked="checked"data-parsley-errors-container=".mailpoet_error_1dt9c" data-parsley-group="custom_field_cf_2" /> Klein</label>', $html );
+		$this->assertStringContainsString( '<option value="subscribed" selected="selected">Subscribed</option>', $html, 'A field that is not a custom field' );
+		$this->assertSame( '<p>Ruže</p>', $this->lists->translatePage( '<p>Ruže</p>' ), 'Another page' );
+	}
+
+	/**
+	 * A visitor who subscribes through a form gets the name of the language of the page as a tag, so the
+	 * site's owner can write to the subscribers of each language; the tag of a language the subscriber
+	 * signed up in before is taken off, and other tags stay. In the original, the original's name.
+	 */
+	public function test_subscriber_tagged_with_language() {
+		API::$tags = array( 7 => array( 'Hrvatski', 'VIP' ) );
+		$this->show_in( 'de' );
+		do_action( 'mailpoet_subscription_after_subscribe', new SubscriberEntity( 7 ), array(), array( 2 ), null ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The plugin's own action, as it runs it.
+		$this->assertSame( array( 'VIP', 'Deutsch' ), API::$tags[7] );
+
+		$this->reset_state();
+		do_action( 'mailpoet_subscription_after_subscribe', new SubscriberEntity( 8 ), array(), array( 2 ), null ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- As above.
+		$this->assertSame( array( 'Hrvatski' ), API::$tags[8] );
 	}
 }

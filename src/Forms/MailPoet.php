@@ -23,16 +23,18 @@ defined( 'ABSPATH' ) || exit;
  * the filter mailpoet_form_widget_post_process; below a post's content, at the_content; and as a popup, a
  * bar or a slide-in at the foot of the page, at wp_footer.
  *
- * The value of a choice of a custom field is what the plugin keeps for a subscriber, so the choices stay
- * as they are. The names of the lists a visitor chooses from are the plugin's lists, not texts of the
- * form, and stay as they are too.
+ * The names of the lists a visitor chooses from and the choices of custom fields are not texts of the
+ * form but of the plugin's lists and fields, shared by every form: they are translated in the same HTML,
+ * see SwiftLing\Builders\MailPoet::translateNames(), only as a visitor reads them, so the value of a
+ * choice, which the plugin keeps with the subscriber, stays as it is.
  *
  * A form is sent to admin-ajax.php with the action "mailpoet", or without JavaScript to admin-post.php
  * with the action "mailpoet_subscription_form": both answered in the language of the page, see
- * sendingActions(), so the errors and the email asking to confirm the subscription, the plugin's own
- * texts, are in the language of the page. An email the site's owner rewrote in the plugin stays as written.
+ * sendingActions(), so the errors, the plugin's own texts, are in the language of the page. So is the
+ * email asking to confirm the subscription until the plugin's settings are saved; after that, as the
+ * plugin stored it, see SwiftLing\Builders\MailPoet.
  *
- * Checked against the code of MailPoet 5.44 (the free plugin), in tests/MailPoetTest.php, and by hand on a
+ * Checked against the code of MailPoet 5.48 (the free plugin), in tests/MailPoetTest.php, and by hand on a
  * site with the plugin.
  */
 class MailPoet extends TableProvider {
@@ -109,7 +111,7 @@ class MailPoet extends TableProvider {
 
 	/**
 	 * Returns HTML with the plugin's forms in it in the mode of the moment: the blocks and the message
-	 * after subscribing of each form found in it.
+	 * after subscribing of each form found in it, and the names of lists and choices of custom fields.
 	 *
 	 * @param mixed $html HTML that may hold forms of the plugin.
 	 * @return mixed
@@ -129,7 +131,7 @@ class MailPoet extends TableProvider {
 			}
 			$html = self::replaceMessage( $html, (string) ( $form['settings']['success_message'] ?? '' ), (string) ( $texts['settings']['success_message'] ?? '' ) );
 		}
-		return $html;
+		return \SwiftLing\Builders\MailPoet::translateNames( $html );
 	}
 
 	/**
@@ -389,7 +391,9 @@ class MailPoet extends TableProvider {
 			'text'        => __( 'Text', 'swiftling' ),
 			'content'     => __( 'Text', 'swiftling' ),
 		);
-		$block = ucfirst( str_replace( array( '_', '-' ), ' ', $parts[1] ) );
+		// A custom field's block is named by the field's ID: shown by the field's name.
+		$field = ctype_digit( $parts[1] ) ? \SwiftLing\Builders\MailPoet::fieldName( (int) $parts[1] ) : '';
+		$block = '' !== $field ? $field : ucfirst( str_replace( array( '_', '-' ), ' ', $parts[1] ) );
 		return $block . ' › ' . ( $names[ $parts[2] ] ?? $parts[2] );
 	}
 }

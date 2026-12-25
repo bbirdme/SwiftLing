@@ -103,6 +103,7 @@ function swiftling_maybe_start_probe() {
 
 	if ( 'marked' === $variant ) {
 		swiftling_start( 'probe' );
+		add_action( 'wp_head', 'swiftling_print_probe_watch', PHP_INT_MIN );
 		add_action( 'wp_footer', 'swiftling_print_probe_registry', PHP_INT_MAX );
 	} else {
 		swiftling_start( 'control' );
@@ -307,6 +308,39 @@ function swiftling_print_probe_registry() {
 		esc_attr( swiftling_probe_signature( $payload ) ),
 		$payload // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON with <, > and & escaped, inside a JSON script element.
 	);
+}
+
+/**
+ * Prints, first in the head of the marked page, a script that notes what other scripts take off
+ * the page, as long as it holds a marked value: the check in the browser reads the page once its
+ * scripts are done, and puts back what they took off and show nowhere else, see
+ * assets/js/page-check.js. So it finds at least what the check on the server finds in the page as
+ * printed, see swiftling_server_check(), and the two agree. A script may take off what only some
+ * visitors read: the cart block of a shop takes the texts of its empty cart off the page while the
+ * cart holds something, also the cart of the user who opened the editor, whose check then did not
+ * offer the texts every visitor with an empty cart reads.
+ *
+ * Elements that are no text, such as scripts and styles, are not noted.
+ */
+function swiftling_print_probe_watch() {
+	$script = <<<'JS'
+( function () {
+	var removed = window.swiftlingRemoved = [];
+	var marker = /zqk[0-9]+kqz/i;
+	var skip = /^(SCRIPT|STYLE|LINK|META|TEMPLATE|NOSCRIPT)$/;
+	new MutationObserver( function ( records ) {
+		records.forEach( function ( record ) {
+			record.removedNodes.forEach( function ( node ) {
+				var text = 1 === node.nodeType ? ( skip.test( node.nodeName ) ? '' : node.outerHTML ) : 3 === node.nodeType ? node.nodeValue : '';
+				if ( removed.length < 2000 && marker.test( text ) ) {
+					removed.push( { node: node, parent: record.target, next: record.nextSibling } );
+				}
+			} );
+		} );
+	} ).observe( document.documentElement, { childList: true, subtree: true } );
+} )();
+JS;
+	wp_print_inline_script_tag( $script, array( 'id' => 'swiftling-probe-watch' ) );
 }
 
 /**
