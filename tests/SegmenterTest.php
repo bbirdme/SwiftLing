@@ -370,6 +370,67 @@ class SegmenterTest extends TestCase {
 	}
 
 	/**
+	 * The placeholder of a field and the text on a button are leaves, numbered apart from the other
+	 * texts, so those keep the paths their translations are stored under.
+	 */
+	public function test_walk_html_placeholder_and_button_text() {
+		$new = $this->walk( '<form><input type="search" placeholder="Find what\'s new" aria-label="Search the garden"><input value="Send now" type="submit"></form>' );
+
+		$this->assertSame(
+			array(
+				array( 'Find what\'s new', 'meta/x/@placeholder0', 'meta:x||@placeholder' ),
+				array( 'Search the garden', 'meta/x/@aria-label0', 'meta:x||@aria-label' ),
+				array( 'Send now', 'meta/x/@value0', 'meta:x||@value' ),
+			),
+			$this->leaves
+		);
+		$this->assertSame( '<form><input type="search" placeholder="FIND WHAT&#039;S NEW" aria-label="SEARCH THE GARDEN"><input value="SEND NOW" type="submit"></form>', $new );
+	}
+
+	/**
+	 * HTML whose only text is a placeholder is split too.
+	 */
+	public function test_walk_html_with_only_a_placeholder() {
+		$this->walk( '<input placeholder=\'Say "hello"\'>' );
+		$this->assertSame( array( array( 'Say "hello"', 'meta/x/@placeholder0', 'meta:x||@placeholder' ) ), $this->leaves );
+	}
+
+	/**
+	 * What a field sends is no text, and HTML that holds nothing else stays one leaf.
+	 */
+	public function test_walk_leaves_the_value_of_a_field_alone() {
+		$html = '<input type="hidden" value="Send now"><input value="Plants"><button value="Buy it"><i class="icon"></i></button>';
+		$this->walk( $html );
+		$this->assertSame( array( array( $html, 'meta/x', 'meta:x||' ) ), $this->leaves );
+	}
+
+	/**
+	 * A text with an apostrophe is a leaf, numbered apart from the texts found before it was one.
+	 */
+	public function test_walk_html_attribute_with_an_apostrophe() {
+		$new = $this->walk( '<img src="/a.jpg" alt="Anna\'s garden"><img src="/b.jpg" alt="Rose">' );
+
+		$this->assertSame(
+			array( 'meta/x/@src0', 'meta/x/@altq0', 'meta/x/@src1', 'meta/x/@alt0' ),
+			array_column( $this->leaves, 1 )
+		);
+		$this->assertSame( array( 'Anna\'s garden', 'meta/x/@altq0', 'meta:x||@alt' ), $this->leaves[1] );
+		$this->assertStringContainsString( 'alt="ANNA&#039;S GARDEN"', $new );
+	}
+
+	/**
+	 * A script or a comment that writes HTML holds no text: with a marker or a translation in it, it would break.
+	 */
+	public function test_walk_leaves_html_inside_scripts_alone() {
+		foreach ( array( '<script>%s</script>', '<!-- %s -->', '<script>%s' ) as $wrap ) {
+			$this->leaves = array();
+			$html         = sprintf( $wrap, 'box.innerHTML = \'<img alt="\' + name + \'"><input placeholder="Find a plant"><input type="submit" value="Send now">\';' );
+			$this->walk( $html );
+			$this->assertSame( array( $html ), array_column( $this->leaves, 0 ) );
+		}
+	}
+
+	/**
 	 * The address of a script or a style is never a leaf: a marker would keep it from loading.
 	 */
 	public function test_walk_leaves_script_addresses_alone() {
