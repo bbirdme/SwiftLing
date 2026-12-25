@@ -534,8 +534,14 @@ function swiftling_walk_brizy_attributes( $value, $callback, $path, $source, $ty
  * So is the address of an image, a video or audio, and of a link around them (src and href), so a
  * language can show another image or link elsewhere.
  *
+ * So are the placeholder of a field and the text on a button, the value of a submit, button or reset
+ * input; the value of any other field is what the form sends.
+ *
  * Text attributes and addresses are numbered apart in their paths, as alt0, src0: the paths of
  * text attributes stay as they were before addresses became leaves, and so do their translations.
+ * For the same reason placeholders, texts on buttons and texts with a quote inside, such as
+ * "Anna's garden", which became leaves later, each have numbers of their own: placeholder0, value0,
+ * altq0.
  *
  * HTML with visible text is a leaf as a whole, and its attributes are translated with it.
  *
@@ -551,28 +557,38 @@ function swiftling_walk_html_attributes( $value, $callback, $path, $source, $typ
 	if ( false === strpos( $value, '<' ) || '' !== swiftling_visible_text( $value ) ) {
 		return null;
 	}
-	if ( ! preg_match_all( '~(\s(alt|title|aria-label|src|href)=)(["\'])([^"\']*)\3~i', $value, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) ) {
+	if ( ! preg_match_all( '~(\s(alt|title|aria-label|placeholder|value|src|href)=)(["\'])([^"\']*|(?:(?!\3)[^<>])*)\3~i', $value, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) ) {
 		return null;
 	}
 
 	$result  = '';
 	$offset  = 0;
 	$changed = false;
+	$found   = false;
 	$counts  = array(
-		'text'    => 0,
-		'address' => 0,
+		'text'        => 0,
+		'address'     => 0,
+		'placeholder' => 0,
+		'value'       => 0,
+		'quoted'      => 0,
 	);
 	foreach ( $matches as $match ) {
 		$text  = html_entity_decode( $match[4][0], ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		$name  = strtolower( $match[2][0] );
 		$group = in_array( $name, array( 'src', 'href' ), true ) ? 'address' : 'text';
+		$later = swiftling_later_attribute_group( $value, $match[0][1], $name, $match[4][0] );
+		if ( '' === $later ) {
+			continue;
+		}
+		$found = true;
+		$group = null === $later ? $group : $later;
 		// Only addresses visitors see or follow; a marker in the address of a script or a style
 		// would keep it from loading while the page is checked.
 		if ( 'address' === $group && ! in_array( swiftling_html_tag_at( $value, $match[0][1] ), array( 'img', 'video', 'audio', 'source', 'a', 'iframe' ), true ) ) {
 			continue;
 		}
 		$index = $counts[ $group ]++;
-		$new   = '' === trim( $text ) ? $text : call_user_func( $callback, $text, $path . '/@' . $name . $index, swiftling_rule_key( $source, $type, ltrim( $rel . '/@' . $name, '/' ) ) );
+		$new   = '' === trim( $text ) ? $text : call_user_func( $callback, $text, $path . '/@' . $name . ( 'quoted' === $group ? 'q' : '' ) . $index, swiftling_rule_key( $source, $type, ltrim( $rel . '/@' . $name, '/' ) ) );
 		if ( $new === $text ) {
 			continue;
 		}
@@ -582,7 +598,64 @@ function swiftling_walk_html_attributes( $value, $callback, $path, $source, $typ
 		$changed = true;
 	}
 
+	if ( ! $found ) {
+		return null;
+	}
 	return $changed ? $result . substr( $value, $offset ) : $value;
+}
+
+/**
+ * Returns the group an attribute of HTML is numbered in when it is one of those that became leaves
+ * later, see swiftling_walk_html_attributes().
+ *
+ * These are read only in a tag of the page itself. A script or a comment can write HTML too, and
+ * between the quotes of one of its attributes can be code, as in ' alt="' + name + '"'.
+ *
+ * @param string $html     HTML.
+ * @param int    $position Byte offset of the attribute.
+ * @param string $name     Name of the attribute, in lower case.
+ * @param string $text     Its value, as written in the HTML.
+ * @return string|null The group, an empty string when the attribute is no leaf, or null when it is none of these.
+ */
+function swiftling_later_attribute_group( $html, $position, $name, $text ) {
+	$quoted = false !== strpbrk( $text, '"\'' );
+	if ( ! $quoted && ! in_array( $name, array( 'placeholder', 'value' ), true ) ) {
+		return null;
+	}
+	// An address with a quote inside is left as it is: it is as likely code, "javascript:open('x')".
+	if ( in_array( $name, array( 'src', 'href' ), true ) ) {
+		return '';
+	}
+
+	$tag = swiftling_html_tag_at( $html, $position );
+	if ( '' === $tag || swiftling_is_in_script_or_comment( $html, $position ) ) {
+		return '';
+	}
+	if ( 'value' === $name ) {
+		$start = (int) strrpos( substr( $html, 0, $position ), '<' );
+		$is    = 'input' === $tag && preg_match( '~\G<input\b(?:[^"\'<>]|"[^"]*"|\'[^\']*\')*?\stype\s*=\s*["\']?(?:submit|button|reset)\b~i', $html, $found, 0, $start );
+		return $is ? 'value' : '';
+	}
+	return 'placeholder' === $name ? 'placeholder' : 'quoted';
+}
+
+/**
+ * Whether a position in HTML is inside a script, a style or a comment.
+ *
+ * @param string $html     HTML.
+ * @param int    $position Byte offset.
+ * @return bool
+ */
+function swiftling_is_in_script_or_comment( $html, $position ) {
+	$offset = 0;
+	while ( preg_match( '~<(?:(script|style)\b|!--)~i', $html, $open, PREG_OFFSET_CAPTURE, $offset ) && $open[0][1] < $position ) {
+		$end = stripos( $html, isset( $open[1] ) ? '</' . $open[1][0] : '-->', $open[0][1] );
+		if ( false === $end || $end > $position ) {
+			return true;
+		}
+		$offset = $end;
+	}
+	return false;
 }
 
 /**
