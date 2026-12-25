@@ -648,4 +648,44 @@ class ProbeResultsTest extends TestCase {
 		$this->assertSame( array(), swiftling_official_translations( 'fr_FR', array( 'p1' => array( 't' => 'x' ) ) ), 'Not installed' );
 		$this->assertSame( 'en_US', determine_locale(), 'The locale is put back' );
 	}
+
+	/**
+	 * A translation WordPress ships that reads as the code does is a translation all the same: British
+	 * English keeps "Read more" as "Read more". It was taken for a text without a translation, so a
+	 * page in English counted texts as missing that its visitors read translated.
+	 */
+	public function test_official_translation_that_reads_as_the_code() {
+		$this->assertContains( 'en_GB', get_available_languages(), 'WordPress\'s test data has British English' );
+		$found = swiftling_official_translations(
+			'en_GB',
+			array(
+				'p1' => array(
+					'd' => 'default',
+					't' => 'Invalid parameter.',
+				),
+				'p2' => array(
+					'd' => 'default',
+					't' => '(Current: %s)',
+					'c' => 'menu location',
+				),
+				'p3' => array(
+					'd' => 'default',
+					't' => 'A text WordPress never translated',
+				),
+				'p4' => array(
+					'd' => 'default',
+					't' => '(Current: %s)',
+					'c' => 'a context the file has not',
+				),
+			)
+		);
+		$this->assertSame(
+			array(
+				'p1' => 'Invalid parameter.',
+				'p2' => '(Current: %s)',
+			),
+			$found
+		);
+		$this->assertSame( 'en_US', determine_locale(), 'The locale is put back' );
+	}
 }

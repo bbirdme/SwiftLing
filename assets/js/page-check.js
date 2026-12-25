@@ -368,6 +368,35 @@
 		return texts;
 	};
 
+	// Puts back what the page's scripts took off it, as the page noted it (see
+	// swiftling_print_probe_watch()), where its markers show nowhere else now: the page is read as
+	// printed and as its scripts left it, so this check finds at least what the check on the server
+	// finds. A script may take off what only some visitors read, as the cart block of a shop takes
+	// the texts of its empty cart off while the cart holds something. What a script moved, or showed
+	// again in another element, stays where it is now. The latest first, so a part taken off with
+	// what holds it goes back into it.
+	const putBackRemoved = ( doc, found ) => {
+		const removed = doc.defaultView && Array.isArray( doc.defaultView.swiftlingRemoved ) ? doc.defaultView.swiftlingRemoved : [];
+		let putBack = 0;
+		for ( const { node, parent, next } of removed.slice().reverse() ) {
+			if ( node.isConnected ) {
+				continue;
+			}
+			const text = Node.TEXT_NODE === node.nodeType ? node.nodeValue : node.outerHTML;
+			const ids = [ ...text.matchAll( MARKER ) ].map( ( match ) => match[ 1 ] );
+			if ( ! ids.some( ( id ) => ! found[ id ] ) ) {
+				continue;
+			}
+			const place = parent && parent.isConnected ? parent : doc.body;
+			place.insertBefore( node, next && next.parentNode === place ? next : null );
+			ids.forEach( ( id ) => {
+				found[ id ] = found[ id ] || [];
+			} );
+			++putBack;
+		}
+		return putBack;
+	};
+
 	/* Both frames of a page check. */
 
 	// Opens the marked page and the page as visitors see it, reads them and closes them again.
@@ -384,7 +413,10 @@
 			if ( ! registry ) {
 				throw new Error( 'The checked page did not list its values.' );
 			}
-			const markers = scanMarked( marked.contentDocument );
+			let markers = scanMarked( marked.contentDocument );
+			if ( putBackRemoved( marked.contentDocument, { ...markers.found } ) ) {
+				markers = scanMarked( marked.contentDocument );
+			}
 			return {
 				registry: registry.textContent,
 				signature: registry.dataset.signature,
