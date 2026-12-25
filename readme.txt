@@ -4,7 +4,7 @@ Tags: multilingual, translate, translation, language switcher, automatic transla
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.32
+Stable tag: 1.0.33
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -54,7 +54,7 @@ Elementor pages are translated in SwiftLing's editor beside the original, with n
 * **Events:** The Events Calendar, Events Manager, Event Organiser and My Calendar, with venues, organizers, categories and tickets, and the calendar's own words and addresses in each language.
 * **Bookings:** LatePoint, Amelia, Bookly, Simply Schedule Appointments and Booking Calendar: services, staff, the booking form and the emails to your customers in the language they booked in, while the emails to you and your staff stay in your language.
 * **Cookie banners:** Complianz, CookieYes, Cookie Notice, GDPR Cookie Compliance, Real Cookie Banner, Cookiebot and iubenda.
-* **Newsletters and popups:** Popup Maker, Mailchimp for WordPress, MailPoet and Newsletter: popups, sign-up forms, the messages after signing up and the emails to subscribers in the language they signed up in.
+* **Newsletters and popups:** Popup Maker, Mailchimp for WordPress, MailPoet and Newsletter: popups, sign-up forms and the messages after signing up, and with Newsletter the emails to subscribers in the language they signed up in.
 * **Memberships:** Paid Memberships Pro, Ultimate Member, WP-Members, User Registration & Membership and Simple Membership: levels, registration forms, messages for restricted content, and the emails to members in the language they registered in, also those sent later.
 * **Donations:** GiveWP, Charitable, Donations via PayPal, Accept Donations with PayPal & Stripe and Donation Platform for WooCommerce: donation forms, campaigns, the page after a donation and the emails to donors, each in the language the donor gave in. The emails to you stay in your language.
 * **Job boards and directories:** WP Job Manager, WP Job Openings, Classified Listing, GeoDirectory and Business Directory Plugin: listings, their fields, descriptions and the names of their fields, and each email in the language of its reader. The emails to you stay in your language.
@@ -218,6 +218,10 @@ License: [MIT](https://opensource.org/licenses/MIT)
 Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons)
 
 == Changelog ==
+
+= 1.0.33 =
+* MailPoet: list names and the choices of custom fields are translated in forms and on the page to manage a subscription; a subscriber's choice is kept in the original.
+* MailPoet: a subscriber gets the language they signed up in as a tag, so you can send each language its own newsletter.
 
 = 1.0.32 =
 * WooCommerce: an order can be placed in English again on a shop whose checkout page has the English address "checkout"; the checkout answered "No route was found matching the URL and request method." The same for a cart page with the English address "cart".
