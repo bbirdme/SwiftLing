@@ -36,9 +36,11 @@ defined( 'ABSPATH' ) || exit;
  * "data[cf_1]" in a form, and on the page with a code that holds it, see fieldId().
  *
  * A visitor who subscribes through a form gets the name of the language of the page as a tag, see
- * tagLanguage(), so the site's owner can send each language its own newsletter: the plugin keeps no
- * language of a subscriber. A tag of another of the site's languages is taken off, so a subscriber has
- * the language of the latest form they used.
+ * tagLanguage(): the plugin keeps no language of a subscriber. A tag of another of the site's languages
+ * is taken off, so a subscriber has the language of the latest form they used. The free plugin sends no
+ * newsletter to a tag: a segment by a tag finds no one without MailPoet Premium (its
+ * Filters/SubscriberTag.php). With the free plugin, the site's owner filters the subscribers by the tag
+ * and adds them to a list of the language, which a newsletter is sent to.
  *
  * Not translated: the email asking to confirm a subscription, once the plugin's settings were saved.
  * Saving stores the plugin's text of that email in the language of the screen, as the site's owner's
