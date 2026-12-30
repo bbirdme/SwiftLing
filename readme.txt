@@ -4,7 +4,7 @@ Tags: multilingual, translate, translation, language switcher, automatic transla
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.33
+Stable tag: 1.0.34
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -219,9 +219,12 @@ Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.co
 
 == Changelog ==
 
+= 1.0.34 =
+* Custom HTML: in HTML without other text, such as a search form of a field and an icon, the placeholder of a field, the text on a submit button, and image descriptions, titles and labels with an apostrophe or quote inside, as "Anna's garden", can be translated; they stayed in the original. Check a page again to see them in the translation editor.
+
 = 1.0.33 =
 * MailPoet: list names and the choices of custom fields are translated in forms and on the page to manage a subscription; a subscriber's choice is kept in the original.
-* MailPoet: a subscriber gets the language they signed up in as a tag, so you can send each language its own newsletter.
+* MailPoet: a subscriber gets the language they signed up in as a tag. Filter subscribers by it to put them on a list per language; sending to a tag itself needs MailPoet Premium.
 
 = 1.0.32 =
 * WooCommerce: an order can be placed in English again on a shop whose checkout page has the English address "checkout"; the checkout answered "No route was found matching the URL and request method." The same for a cart page with the English address "cart".
@@ -230,7 +233,7 @@ Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.co
 * Translation editor: the WooCommerce cart page lists the texts of its empty cart also while your own cart holds something.
 
 = 1.0.31 =
-* The plugin's name is now "SwiftLing – Translate & Multilingual SEO", and its page on WordPress.org says more of what it does: sections on WooCommerce, Elementor and SwiftLing Pro, and more questions answered. Nothing else changes; the plugin's folder and settings stay as they are.
+* The plugin's name is now "SwiftLing – Translate & Multilingual SEO". Nothing else changes.
 
 = 1.0.30 =
 * Smart Slider 3 Pro: the texts of its layers are translated: the texts of an Animated Heading, with its animated words, and of a Highlighted Heading, the label and the texts around the number of a Counter, Circle Counter or Progress Bar, also while it counts, the placeholder and button of an Input, the items of a List, the descriptions of an Image Box and a Caption, the labels and caption of a Before After, and the label of a link for screen readers.
@@ -268,10 +271,10 @@ Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.co
 * Events Manager: its search finds translations. On a page in a language, the search above the plugin's lists finds an event by its translated name and text, the dates of a recurring event, and the events at a location found by its translation. The original words still find what they found.
 
 = 1.0.22 =
-* A block that moves keeps its translation. Adding a block above translated blocks, or swapping two, put their translations away: the page showed them in the original language, and the translation editor took each for a changed text, with the earlier translation of the block that stood there before. Now visitors read them translated as soon as the page is saved, and the editor lists the new block as the only text to translate. A block copied to another place shows the translation of the one it was copied from. When the same words stand twice with two different translations and both move, neither is guessed.
+* A block that moves keeps its translation. Adding a block above translated blocks, or swapping two, showed them in the original language. Now visitors read them translated as soon as the page is saved, and the editor lists the new block as the only text to translate. A block copied to another place shows the translation of the one it was copied from. When the same words stand twice with two different translations and both move, neither is guessed.
 
 = 1.0.21 =
-* A redirect to another language is kept by no cache. On a site with a subdomain or a domain per language, a CDN that caches whole pages, as Cloudflare with "Cache Everything", could keep the redirect of an address with ?lang= for the same address without it, and send every visitor of the original page to the other language until it expired. The same holds for the other temporary redirects: from a hidden page, to a separate copy, and to the original language's folder.
+* A redirect to another language is kept by no cache. On a site with a subdomain or a domain per language, a CDN that caches whole pages, as Cloudflare with "Cache Everything", could send every visitor of the original page to the other language until the redirect expired. The same holds for the other temporary redirects: from a hidden page, to a separate copy, and to the original language's folder.
 
 = 1.0.20 =
 * When the site has a language to switch to and no language switcher yet, the Languages screen offers to add one at the end of every page. It says when a language is still hidden from visitors, who would not see it in the switcher.
@@ -340,7 +343,7 @@ Source: [https://gitlab.com/catamphetamine/country-flag-icons](https://gitlab.co
 = 1.0.10 =
 * Popup Maker: each popup has its own place on the Templates screen, with its title, content and close button, and shows translated on every page in the language. The close texts of the popup themes are translated too.
 * Mailchimp for WordPress: each form is on the Forms screen with its labels, placeholders and button one by one, and the messages after signing up. Mailchimp is told the language a visitor signed up in.
-* MailPoet: each form is on the Forms screen with the texts of its blocks and the message after subscribing, translated wherever MailPoet shows it: in a page, below the content, or as a popup, bar or slide-in. Signing up answers in the language of the page, also without JavaScript, so the email asking to confirm is in that language.
+* MailPoet: each form is on the Forms screen with the texts of its blocks and the message after subscribing, translated wherever MailPoet shows it: in a page, below the content, or as a popup, bar or slide-in. Signing up answers in the language of the page, also without JavaScript.
 * Newsletter: the texts of its settings, such as the form, the messages and the welcome email, are translated. A subscriber keeps the language they signed up in, and the emails and the page after a link in an email are in that language.
 * A form sent to admin-post.php by a plugin SwiftLing works with is answered in the language of the page, as one sent through Ajax.
 
