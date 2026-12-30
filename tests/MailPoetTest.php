@@ -9,7 +9,10 @@ namespace SwiftLing\Tests;
 
 use MailPoet\API\API;
 use MailPoet\Entities\SubscriberEntity;
+use MailPoet\Newsletter\NewslettersRepository;
+use MailPoet\Subscribers\ConfirmationEmailMailer;
 use SwiftLing\Builders\MailPoet as MailPoetLists;
+use SwiftLing\Builders\MailPoetConfirmation;
 use SwiftLing\Builders\Registry;
 use SwiftLing\Forms\MailPoet;
 
@@ -425,5 +428,255 @@ class MailPoetTest extends TestCase {
 		$this->reset_state();
 		do_action( 'mailpoet_subscription_after_subscribe', new SubscriberEntity( 8 ), array(), array( 2 ), null ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- As above.
 		$this->assertSame( array( 'Hrvatski' ), API::$tags[8] );
+	}
+
+	/**
+	 * Writes the emails to confirm a subscription into the plugin's tables: the text of its settings,
+	 * the email of its newsletter editor (1) and one of a form's own (2).
+	 *
+	 * @param bool $editor Whether the settings say to use the newsletter editor.
+	 */
+	private function confirmation_emails( bool $editor ): void {
+		global $wpdb;
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- The tests' copy of the plugin's tables.
+		foreach ( array(
+			'Potvrdite prijavu' => array( 'Pozdrav!', 'Potvrdi' ),
+			'Klub ruža'         => array( 'Dobro došli u klub.', 'Želim ruže' ),
+		) as $subject => $texts ) {
+			$wpdb->insert(
+				$wpdb->prefix . 'mailpoet_newsletters',
+				array(
+					'type'    => 'confirmation_email',
+					'subject' => $subject,
+					'body'    => wp_json_encode(
+						array(
+							'content' => array(
+								'type'   => 'container',
+								'blocks' => array(
+									array( 'type' => 'spacer' ),
+									array(
+										'type' => 'text',
+										'text' => '<h1>[site:title]</h1>',
+									),
+									array(
+										'type' => 'text',
+										'text' => '<p>' . $texts[0] . ' [lists_to_confirm]</p>',
+									),
+									array(
+										'type' => 'button',
+										'text' => $texts[1],
+										'url'  => '[activation_link]',
+									),
+								),
+							),
+						)
+					),
+				)
+			);
+		}
+		$wpdb->insert(
+			$wpdb->prefix . 'mailpoet_settings',
+			array(
+				'name'  => 'signup_confirmation',
+				'value' => serialize( // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- As the plugin stores it.
+					array(
+						'enabled'                => '1',
+						'use_mailpoet_editor'    => $editor ? '1' : '',
+						'transactional_email_id' => 1,
+						'subject'                => 'Potvrda',
+						'body'                   => 'Potvrdite ovdje: [activation_link]',
+					)
+				),
+			)
+		);
+		// phpcs:enable
+		MailPoetConfirmation::forget();
+	}
+
+	/**
+	 * Hands an email to the filter, as the plugin does before it sends it.
+	 *
+	 * @param array $email      The email.
+	 * @param int   $subscriber Subscriber ID.
+	 */
+	private function confirm( array $email, int $subscriber = 7 ): array {
+		return apply_filters( 'mailpoet_confirmation_email', $email, new SubscriberEntity( $subscriber ), array( 'Vrtni savjeti' ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The plugin's own filter, as it runs it.
+	}
+
+	/**
+	 * The email to confirm a subscription that is sent is the one offered: that of the newsletter editor,
+	 * or the text of the settings, and always the emails of single forms.
+	 */
+	public function test_confirmation_email_offered() {
+		$this->confirmation_emails( true );
+		$units = $this->lists_units();
+		$this->assertArrayHasKey( 'Potvrdite prijavu', $units );
+		$this->assertArrayHasKey( 'Klub ruža', $units );
+		$this->assertArrayNotHasKey( 'Potvrda', $units, 'The text of the settings, not sent' );
+		$this->assertArrayNotHasKey( '<h1>[site:title]</h1>', $units, 'Nothing to translate' );
+		$this->assertSame( 'Confirmation email › Subject', Registry::fieldLabel( $units['Potvrdite prijavu']['o'], $units['Potvrdite prijavu']['p'] ) );
+		$this->assertSame( 'Confirmation email › Text 2', Registry::fieldLabel( $units['Potvrdi']['o'], $units['Potvrdi']['p'] ) );
+
+		$GLOBALS['wpdb']->query( "DELETE FROM {$GLOBALS['wpdb']->prefix}mailpoet_newsletters" ); // phpcs:ignore WordPress.DB -- The tests' copy of the plugin's table.
+		$GLOBALS['wpdb']->query( "DELETE FROM {$GLOBALS['wpdb']->prefix}mailpoet_settings" ); // phpcs:ignore WordPress.DB -- As above.
+		$this->confirmation_emails( false );
+		$this->assertArrayHasKey( 'Potvrda', $this->lists_units() );
+	}
+
+	/**
+	 * A visitor who subscribes on a page in a language gets the email in it, with the names of the lists
+	 * and a link to the page the plugin chose, in HTML and in plain text; in the original, or without a
+	 * translation, the email stays, and so do the texts the plugin keeps.
+	 */
+	public function test_confirmation_email_in_the_language_of_the_page() {
+		global $wpdb;
+		$this->confirmation_emails( true );
+		$this->translate_lists(
+			array(
+				'Vrtni savjeti'                      => 'Gartentipps',
+				'Potvrdite prijavu'                  => 'Bitte bestätigen',
+				'<p>Pozdrav! [lists_to_confirm]</p>' => '<p>Hallo! [lists_to_confirm]</p>',
+				'Potvrdi'                            => 'Bestätigen',
+			)
+		);
+		$mailer = new ConfirmationEmailMailer();
+		$kept   = ( new NewslettersRepository() )->findOneById( 1 );
+		$other  = ( new NewslettersRepository() )->findOneById( 2 );
+		$before = $wpdb->get_col( "SELECT CONCAT( subject, body ) FROM {$wpdb->prefix}mailpoet_newsletters" ); // phpcs:ignore WordPress.DB -- The tests' copy of the plugin's table.
+		$email  = $mailer->getMailBodyWithCustomizer( new SubscriberEntity( 7 ), array( 'Vrtni savjeti' ), $kept, 55 );
+		$this->assertSame( $email, $this->confirm( $email ), 'The original' );
+
+		$this->show_in( 'de' );
+		$sent = $this->confirm( $email );
+		$this->assertSame( 'Bitte bestätigen', $sent['subject'] );
+		$this->assertStringContainsString( '<p>Hallo! Gartentipps</p>', $sent['body']['html'] );
+		$this->assertStringContainsString( '>Bestätigen</a>', $sent['body']['html'] );
+		foreach ( $sent['body'] as $part ) {
+			$this->assertStringContainsString( 'page_id=55', $part, 'The page the form names for the link' );
+			$this->assertStringContainsString( 'action=confirm&data=abc7', $part );
+		}
+		$own = $mailer->getMailBodyWithCustomizer( new SubscriberEntity( 7 ), array( 'Vrtni savjeti' ), $other );
+		$this->assertSame( 'Klub ruža', $this->confirm( $own )['subject'], "A form's own email, not translated: never the text of another" );
+		$foreign = array(
+			'subject' => 'X',
+			'body'    => array(
+				'html' => 'Y',
+				'text' => 'Z',
+			),
+		);
+		$this->assertSame( $foreign, $this->confirm( $foreign ), 'An email another plugin changed' );
+		$this->assertSame( $before, $wpdb->get_col( "SELECT CONCAT( subject, body ) FROM {$wpdb->prefix}mailpoet_newsletters" ) ); // phpcs:ignore WordPress.DB -- As above.
+	}
+
+	/**
+	 * Sent again from the admin, the email is in the language kept with the subscriber as a tag, and the
+	 * request is as it was after it. While a visitor subscribes in the original, an earlier tag does not
+	 * count.
+	 */
+	public function test_confirmation_email_sent_again() {
+		$this->confirmation_emails( false );
+		$this->translate_lists(
+			array(
+				'Potvrda'                            => 'Bestätigung',
+				'Potvrdite ovdje: [activation_link]' => 'Hier bestätigen: [activation_link]',
+			)
+		);
+		API::$tags = array(
+			7 => array( 'VIP', 'Deutsch' ),
+			8 => array( 'Hrvatski' ),
+		);
+		$texts     = array(
+			'subject' => 'Potvrda',
+			'body'    => 'Potvrdite ovdje: [activation_link]',
+		);
+		$mailer    = new ConfirmationEmailMailer();
+		$email     = $mailer->getMailBody( $texts, new SubscriberEntity( 7 ), array( 'Vrtni savjeti' ) );
+		$sent      = $this->confirm( $email );
+		$this->assertSame( 'Bestätigung', $sent['subject'] );
+		$this->assertStringContainsString( 'Hier bestätigen: http', $sent['body']['html'] );
+		$this->assertSame( '', swiftling_mode(), 'Back in the original' );
+
+		$other = $mailer->getMailBody( $texts, new SubscriberEntity( 8 ), array( 'Vrtni savjeti' ) );
+		$this->assertSame( $other, $this->confirm( $other, 8 ), 'Subscribed in the original' );
+
+		do_action( 'mailpoet_subscription_before_subscribe', array(), array( 2 ), null ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- The plugin's own action, as it runs it.
+		$this->assertSame( $email, $this->confirm( $email ), 'Subscribing in the original now' );
+	}
+
+	/**
+	 * A translation without the link to confirm is not sent: no one could confirm with it.
+	 */
+	public function test_confirmation_email_keeps_its_link() {
+		$this->confirmation_emails( false );
+		$this->translate_lists( array( 'Potvrdite ovdje: [activation_link]' => 'Hier bestätigen.' ) );
+		$email = ( new ConfirmationEmailMailer() )->getMailBody(
+			array(
+				'subject' => 'Potvrda',
+				'body'    => 'Potvrdite ovdje: [activation_link]',
+			),
+			new SubscriberEntity( 7 ),
+			array( 'Vrtni savjeti' )
+		);
+		$this->show_in( 'de' );
+		$this->assertSame( $email, $this->confirm( $email ) );
+	}
+
+	/**
+	 * At the checkout of WooCommerce the email is in the language of the page, whatever language the
+	 * customer subscribed in before, and the customer gets the language as a tag, as after a form.
+	 */
+	public function test_confirmation_email_at_the_checkout() {
+		$this->confirmation_emails( false );
+		$this->translate_lists( array( 'Potvrda' => 'Bestätigung' ) );
+		$texts     = array(
+			'subject' => 'Potvrda',
+			'body'    => 'Potvrdite ovdje: [activation_link]',
+		);
+		$email     = ( new ConfirmationEmailMailer() )->getMailBody( $texts, new SubscriberEntity( 7 ), array( 'Vrtni savjeti' ) );
+		API::$tags = array( 7 => array( 'VIP', 'Deutsch' ) );
+		do_action( 'woocommerce_checkout_update_order_meta', 1, array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce's own action, as it runs it.
+		$this->assertSame( $email, $this->confirm( $email ), 'A checkout in the original' );
+		MailPoetConfirmation::tagSubscribers();
+		$this->assertSame( array( 'VIP', 'Hrvatski' ), API::$tags[7] );
+
+		$this->show_in( 'de' );
+		$this->assertSame( 'Bestätigung', $this->confirm( $email )['subject'] );
+		MailPoetConfirmation::tagSubscribers();
+		$this->assertSame( array( 'VIP', 'Deutsch' ), API::$tags[7] );
+	}
+
+	/**
+	 * The screen where WordPress registers users has no address in a language: the email is in the
+	 * language of the screen, when the site is translated into it.
+	 */
+	public function test_confirmation_email_while_registering() {
+		$this->confirmation_emails( false );
+		$this->translate_lists( array( 'Potvrda' => 'Bestätigung' ) );
+		$email = ( new ConfirmationEmailMailer() )->getMailBody(
+			array(
+				'subject' => 'Potvrda',
+				'body'    => 'Potvrdite ovdje: [activation_link]',
+			),
+			new SubscriberEntity( 9 ),
+			array( 'Vrtni savjeti' )
+		);
+		$page  = $GLOBALS['pagenow'] ?? null;
+
+		$_POST['mailpoet']  = array( 'subscribe_on_register' => '1' );
+		$GLOBALS['pagenow'] = 'wp-login.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The screen the test is on; put back below.
+		$german             = static function () {
+			return 'de_DE';
+		};
+		$original           = $this->confirm( $email, 9 );
+		add_filter( 'determine_locale', $german );
+		$sent = $this->confirm( $email, 9 );
+		remove_filter( 'determine_locale', $german );
+		MailPoetConfirmation::tagSubscribers();
+		unset( $_POST['mailpoet'] );
+		$GLOBALS['pagenow'] = $page; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- As above.
+
+		$this->assertSame( $email, $original, 'The screen in the original' );
+		$this->assertSame( 'Bestätigung', $sent['subject'] );
+		$this->assertSame( array( 'Deutsch' ), API::$tags[9] );
 	}
 }

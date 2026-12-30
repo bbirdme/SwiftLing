@@ -42,10 +42,10 @@ defined( 'ABSPATH' ) || exit;
  * Filters/SubscriberTag.php). With the free plugin, the site's owner filters the subscribers by the tag
  * and adds them to a list of the language, which a newsletter is sent to.
  *
- * Not translated: the email asking to confirm a subscription, once the plugin's settings were saved.
- * Saving stores the plugin's text of that email in the language of the screen, as the site's owner's
- * own, and the plugin writes the email from what it stored, past any filter; before the settings are
- * saved, it writes its own texts, in the language of the page the form was sent from. The pages the
+ * The email asking to confirm a subscription is in the language of the visitor too, with a version of the
+ * plugin after 5.48, see MailPoetConfirmation. Before the plugin's settings are saved, it writes its own
+ * texts, in the language of the page the form was sent from; saving them stores the text of that email
+ * in the language of the screen, as the site's owner's own, which is then translated here. The pages the
  * plugin shows after a link of an email are pages of the site, in the language of their address: its
  * texts that its language pack lacks are found by a recording, as on any page.
  *
@@ -113,6 +113,10 @@ class MailPoet extends SettingsTexts {
 	 */
 	public function register(): void {
 		self::$rows = null;
+		MailPoetConfirmation::forget();
+		add_filter( 'mailpoet_confirmation_email', array( MailPoetConfirmation::class, 'translate' ), 10, 3 );
+		add_action( 'shutdown', array( MailPoetConfirmation::class, 'tagSubscribers' ) );
+		add_filter( 'swiftling_machine_items', array( $this, 'keepPlaceholders' ) );
 		add_filter( 'mailpoet_manage_subscription_page_form_fields', array( $this, 'translateManageFields' ) );
 		// After the plugin puts the page to manage a subscription in the content (10).
 		add_filter( 'the_content', array( $this, 'translatePage' ), 11 );
@@ -139,7 +143,7 @@ class MailPoet extends SettingsTexts {
 	 * Returns the sentence the editor shows above the texts.
 	 */
 	protected function settingsNote(): string {
-		return __( 'The names of the MailPoet lists and the labels and choices of its custom fields, as its forms and the page to manage a subscription show them. A choice a subscriber makes is kept as you wrote it, in every language.', 'swiftling' );
+		return __( 'The names of the MailPoet lists and the labels and choices of its custom fields, as its forms and the page to manage a subscription show them, and the email asking to confirm a subscription. A choice a subscriber makes is kept as you wrote it, in every language. Keep every shortcode of the email, such as [activation_link].', 'swiftling' );
 	}
 
 	/**
@@ -151,11 +155,11 @@ class MailPoet extends SettingsTexts {
 		return array(
 			array(
 				'title'       => $this->name(),
-				'description' => __( 'Lists and custom fields of MailPoet.', 'swiftling' ),
+				'description' => __( 'Lists, custom fields and the confirmation email of MailPoet.', 'swiftling' ),
 				'subjects'    => array(
 					array(
 						'key'         => $this->settingsSubject(),
-						'title'       => __( 'Lists and custom fields', 'swiftling' ),
+						'title'       => __( 'Lists, custom fields and confirmation email', 'swiftling' ),
 						'description' => __( 'Texts visitors read', 'swiftling' ),
 					),
 				),
@@ -247,7 +251,7 @@ class MailPoet extends SettingsTexts {
 			}
 		}
 		return array_filter(
-			$strings,
+			array_merge( $strings, MailPoetConfirmation::texts() ),
 			static function ( $value ) {
 				return '' !== trim( $value );
 			}
@@ -271,9 +275,33 @@ class MailPoet extends SettingsTexts {
 	 * @param string $path  Path below the plugin's base.
 	 * @param string $value The text, as the plugin keeps it.
 	 */
-	private static function text( string $path, string $value ): string {
+	public static function text( string $path, string $value ): string {
 		$text = swiftling_transform_text( self::OWNER, self::BASE . '/' . $path, self::RULE, $value );
 		return is_string( $text ) ? $text : $value;
+	}
+
+	/**
+	 * Returns the name of a list in the mode of the moment, or a name of no list as it is.
+	 *
+	 * @param string $name The list's name, as the plugin keeps it.
+	 */
+	public static function listName( string $name ): string {
+		foreach ( self::rows()['lists'] as $id => $list ) {
+			if ( $list['name'] === $name ) {
+				return self::text( 'list_' . $id . '/name', $name );
+			}
+		}
+		return $name;
+	}
+
+	/**
+	 * Keeps the shortcodes of the plugin's emails as they are when a text goes to machine translation.
+	 *
+	 * @param mixed $items Texts sent, by key.
+	 * @return mixed
+	 */
+	public function keepPlaceholders( $items ) {
+		return Templates::keepPlaceholders( $items, MailPoetConfirmation::PLACEHOLDER );
 	}
 
 	/**
@@ -446,22 +474,34 @@ class MailPoet extends SettingsTexts {
 	}
 
 	/**
-	 * Gives a visitor who subscribed through a form the name of the language of the page as a tag, and
-	 * takes off a tag of another of the site's languages. A site in one language tags no one.
+	 * Gives a visitor who subscribed through a form the name of the language of the page as a tag, see
+	 * tag(). A site in one language tags no one.
 	 *
 	 * @param mixed $subscriber The subscriber, as the plugin hands it.
 	 */
 	public function tagLanguage( $subscriber ): void {
+		$mode = swiftling_mode();
+		if ( in_array( $mode, array( '', 'translate' ), true ) ) {
+			self::tag( $subscriber, 'translate' === $mode ? (string) swiftling_state()['language'] : '' );
+		}
+	}
+
+	/**
+	 * Gives a subscriber the name of a language as a tag, and takes off a tag of another of the site's
+	 * languages.
+	 *
+	 * @param mixed  $subscriber The subscriber, as the plugin hands it.
+	 * @param string $slug       The language's address slug, or empty for the original.
+	 */
+	public static function tag( $subscriber, string $slug ): void {
 		$languages = swiftling_languages();
-		$mode      = swiftling_mode();
-		if ( ! $languages['targets'] || ! is_object( $subscriber ) || ! method_exists( $subscriber, 'getId' ) || ! class_exists( '\\MailPoet\\API\\API' ) || ! in_array( $mode, array( '', 'translate' ), true ) ) {
+		if ( ! $languages['targets'] || ! is_object( $subscriber ) || ! method_exists( $subscriber, 'getId' ) || ! class_exists( '\\MailPoet\\API\\API' ) ) {
 			return;
 		}
 		$names = array( $languages['source']['name'] );
 		foreach ( $languages['targets'] as $target ) {
 			$names[ $target['slug'] ] = $target['name'];
 		}
-		$slug = 'translate' === $mode ? (string) swiftling_state()['language'] : '';
 		$name = '' === $slug ? $languages['source']['name'] : (string) ( $names[ $slug ] ?? '' );
 		if ( '' === trim( $name ) ) {
 			return;
@@ -514,6 +554,10 @@ class MailPoet extends SettingsTexts {
 	 * @return string Empty when the value is no text of the plugin.
 	 */
 	public function fieldLabel( string $owner, string $path ): string {
+		if ( self::OWNER === $owner && preg_match( '#^' . self::BASE . '/confirmation(?:_\d+)?/(subject|body|text)(?:_(\d+))?(?:/|$)#', $path, $found ) ) {
+			$part = 'subject' === $found[1] ? __( 'Subject', 'swiftling' ) : __( 'Text', 'swiftling' );
+			return __( 'Confirmation email', 'swiftling' ) . ' › ' . trim( $part . ' ' . ( $found[2] ?? '' ) );
+		}
 		if ( self::OWNER !== $owner || ! preg_match( '#^' . self::BASE . '/(list|field)_(\d+)/(name|description|label|choice)(?:/|$)#', $path, $found ) ) {
 			return '';
 		}
