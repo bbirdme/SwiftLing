@@ -64,6 +64,10 @@ class FakeMailPoet extends MailPoet {
 				array_combine( array( 'name', 'type', 'description', 'public_description', 'deleted_at' ), $row )
 			);
 		}
+		$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}mailpoet_settings" );
+		$wpdb->query( "CREATE TABLE {$wpdb->prefix}mailpoet_settings ( id int(11) NOT NULL AUTO_INCREMENT, name varchar(50), value longtext, PRIMARY KEY (id) )" );
+		$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}mailpoet_newsletters" );
+		$wpdb->query( "CREATE TABLE {$wpdb->prefix}mailpoet_newsletters ( id int(11) NOT NULL AUTO_INCREMENT, type varchar(150), subject varchar(250), body longtext, deleted_at datetime NULL, PRIMARY KEY (id) )" );
 		$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}mailpoet_custom_fields" );
 		$wpdb->query( "CREATE TABLE {$wpdb->prefix}mailpoet_custom_fields ( id int(11) NOT NULL AUTO_INCREMENT, name varchar(90), type varchar(90), params longtext, PRIMARY KEY (id) )" );
 		foreach ( array(

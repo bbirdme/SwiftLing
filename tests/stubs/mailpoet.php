@@ -131,6 +131,193 @@ namespace MailPoet\Entities {
 		public function getId() {
 			return $this->id;
 		}
+
+		/**
+		 * Returns the subscriber's tags, each in an entity of its own, as the plugin's database layer does.
+		 */
+		public function getSubscriberTags(): array {
+			return array_map(
+				static function ( $name ) {
+					return new SubscriberTagEntity( $name );
+				},
+				\MailPoet\API\API::$tags[ $this->id ] ?? array()
+			);
+		}
+	}
+
+	/**
+	 * A tag of a subscriber, and the tag itself: one class for both.
+	 */
+	class SubscriberTagEntity {
+		/**
+		 * The tag's name.
+		 *
+		 * @var string
+		 */
+		private $name;
+
+		/**
+		 * Makes a tag.
+		 *
+		 * @param string $name The tag's name.
+		 */
+		public function __construct( string $name ) {
+			$this->name = $name;
+		}
+
+		/**
+		 * Returns the tag.
+		 */
+		public function getTag() {
+			return $this;
+		}
+
+		/**
+		 * Returns the tag's name.
+		 */
+		public function getName() {
+			return $this->name;
+		}
+	}
+
+	/**
+	 * A newsletter of the plugin.
+	 */
+	class NewsletterEntity {
+		/**
+		 * The subject.
+		 *
+		 * @var string
+		 */
+		private $subject;
+
+		/**
+		 * The body.
+		 *
+		 * @var array
+		 */
+		private $body;
+
+		/**
+		 * Makes a newsletter.
+		 *
+		 * @param string $subject The subject.
+		 * @param array  $body    The body.
+		 */
+		public function __construct( string $subject, array $body ) {
+			$this->subject = $subject;
+			$this->body    = $body;
+		}
+
+		/**
+		 * Returns the subject.
+		 */
+		public function getSubject() {
+			return $this->subject;
+		}
+
+		/**
+		 * Sets the subject.
+		 *
+		 * @param string $subject The subject.
+		 */
+		public function setSubject( $subject ) {
+			$this->subject = $subject;
+		}
+
+		/**
+		 * Returns the body.
+		 */
+		public function getBody() {
+			return $this->body;
+		}
+
+		/**
+		 * Sets the body.
+		 *
+		 * @param array $body The body.
+		 */
+		public function setBody( $body ) {
+			$this->body = $body;
+		}
+	}
+}
+
+namespace MailPoet\Newsletter {
+
+	/**
+	 * The plugin's newsletters.
+	 */
+	class NewslettersRepository {
+		/**
+		 * Returns a newsletter.
+		 *
+		 * @param int $id Newsletter ID.
+		 */
+		public function findOneById( $id ) {
+			global $wpdb;
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- The tests' copy of the plugin's table.
+			$row = $wpdb->get_row( $wpdb->prepare( 'SELECT subject, body FROM %i WHERE id = %d', $wpdb->prefix . 'mailpoet_newsletters', $id ), ARRAY_A );
+			return new \MailPoet\Entities\NewsletterEntity( $row['subject'], json_decode( $row['body'], true ) );
+		}
+	}
+}
+
+namespace MailPoet\Subscribers {
+
+	/**
+	 * The plugin's sender of emails to confirm a subscription: it puts the names of the lists and the link
+	 * into the text, in HTML and in plain text.
+	 */
+	class ConfirmationEmailMailer {
+		/**
+		 * Writes the email from the text of the settings.
+		 *
+		 * @param array    $texts      The subject and the body.
+		 * @param object   $subscriber The subscriber.
+		 * @param string[] $lists      The names of the lists.
+		 * @param int|null $page       The page of the link.
+		 */
+		public function getMailBody( array $texts, $subscriber, array $lists, $page = null ): array {
+			return $this->write( $texts['subject'], $texts['body'], $subscriber, $lists, $page );
+		}
+
+		/**
+		 * Writes the email from one of the newsletter editor.
+		 *
+		 * @param object      $subscriber The subscriber.
+		 * @param string[]    $lists      The names of the lists.
+		 * @param object|null $newsletter The newsletter.
+		 * @param int|null    $page       The page of the link.
+		 */
+		public function getMailBodyWithCustomizer( $subscriber, array $lists, $newsletter = null, $page = null ): array {
+			$html = '';
+			foreach ( $newsletter->getBody()['content']['blocks'] as $block ) {
+				$html .= '<td>' . ( isset( $block['url'] ) ? '<a href="' . $block['url'] . '">' . $block['text'] . '</a>' : ( $block['text'] ?? '' ) ) . '</td>';
+			}
+			return $this->write( $newsletter->getSubject(), $html, $subscriber, $lists, $page );
+		}
+
+		/**
+		 * Puts the names of the lists and the link into an email.
+		 *
+		 * @param string   $subject    The subject.
+		 * @param string   $body       The body.
+		 * @param object   $subscriber The subscriber.
+		 * @param string[] $lists      The names of the lists.
+		 * @param int|null $page       The page of the link.
+		 */
+		private function write( string $subject, string $body, $subscriber, array $lists, $page ): array {
+			$link = home_url( '/' ) . '?' . ( $page ? 'page_id=' . $page . '&' : '' ) . 'mailpoet_router&endpoint=subscription&action=confirm&data=abc' . $subscriber->getId();
+			$body = str_replace( array( '[lists_to_confirm]', '[activation_link]' ), array( implode( ', ', $lists ), $link ), $body );
+			return array(
+				'subject' => $subject,
+				'body'    => array(
+					'html' => $body,
+					'text' => wp_strip_all_tags( $body ) . ( false !== strpos( $body, $link ) ? ' ' . $link : '' ),
+				),
+			);
+		}
 	}
 }
 
