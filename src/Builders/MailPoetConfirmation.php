@@ -25,9 +25,11 @@ defined( 'ABSPATH' ) || exit;
  * the one that gives the same email when the plugin writes it again is taken, and when none does the
  * email is left as it is.
  *
- * The plugin sends the email before the action after which SwiftLing gives the subscriber the tag of a
- * language, so the language is that of the page the form was sent from, and the tag only counts when the
- * email is sent again later, see language().
+ * The plugin also sends the email to who subscribes at the checkout of WooCommerce or while registering
+ * on the site, and before SwiftLing gives a subscriber the tag of a language. So while someone
+ * subscribes, see isSubscribing(), the language is that of the page, and the tag only counts when the
+ * email is sent again later, see language(). Those who did not use a form of the plugin get their tag
+ * at the end of the request, see tagSubscribers(), so the email sent again is in the same language.
  */
 class MailPoetConfirmation {
 	/**
@@ -58,10 +60,24 @@ class MailPoetConfirmation {
 	private static $emails = null;
 
 	/**
+	 * The actions during which the plugin subscribes a visitor: in its own forms, and at the checkout of
+	 * WooCommerce, also that of blocks and the page to pay for an order.
+	 */
+	const SUBSCRIBING = array( 'mailpoet_subscription_before_subscribe', 'woocommerce_checkout_update_order_meta', 'woocommerce_store_api_checkout_update_order_from_request', 'woocommerce_before_pay_action' );
+
+	/**
+	 * Who subscribed in this request, and the slug of the language, by subscriber ID.
+	 *
+	 * @var array<int, array{0: object, 1: string}>
+	 */
+	private static $subscribed = array();
+
+	/**
 	 * Forgets what was read, so a request that changes the emails reads them anew.
 	 */
 	public static function forget(): void {
-		self::$emails = null;
+		self::$emails     = null;
+		self::$subscribed = array();
 	}
 
 	/**
@@ -191,6 +207,9 @@ class MailPoetConfirmation {
 			return $email;
 		}
 		$slug = self::language( $subscriber );
+		if ( self::isSubscribing() && method_exists( $subscriber, 'getId' ) ) {
+			self::$subscribed[ (int) $subscriber->getId() ] = array( $subscriber, $slug );
+		}
 		if ( '' === $slug ) {
 			return $email;
 		}
@@ -226,8 +245,9 @@ class MailPoetConfirmation {
 
 	/**
 	 * Returns the slug of the language to write to a subscriber in, or empty for the original: the
-	 * language of the page while a visitor subscribes, and otherwise, as when the email is sent again
-	 * from the admin or by a scheduled task, the one kept with the subscriber as a tag.
+	 * language of the page while a visitor subscribes, on the screen where WordPress registers users the
+	 * language of that screen, and otherwise, as when the email is sent again from the admin or by a
+	 * scheduled task, the one kept with the subscriber as a tag.
 	 *
 	 * @param object $subscriber The subscriber.
 	 */
@@ -235,7 +255,13 @@ class MailPoetConfirmation {
 		if ( 'translate' === swiftling_mode() ) {
 			return (string) swiftling_state()['language'];
 		}
-		if ( '' !== swiftling_mode() || did_action( 'mailpoet_subscription_before_subscribe' ) || ! method_exists( $subscriber, 'getSubscriberTags' ) ) {
+		if ( '' !== swiftling_mode() ) {
+			return '';
+		}
+		if ( self::isSubscribing() ) {
+			return self::loginLanguage();
+		}
+		if ( ! method_exists( $subscriber, 'getSubscriberTags' ) ) {
 			return '';
 		}
 		$names = array();
@@ -251,6 +277,48 @@ class MailPoetConfirmation {
 			}
 		}
 		return '';
+	}
+
+	/**
+	 * Whether someone is subscribing in this request, not the site's owner sending the email again.
+	 */
+	private static function isSubscribing(): bool {
+		foreach ( self::SUBSCRIBING as $action ) {
+			if ( did_action( $action ) ) {
+				return true;
+			}
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Only whether the plugin's box was ticked while registering; WordPress or WooCommerce verifies the form.
+		return ! empty( $_POST['mailpoet']['subscribe_on_register'] );
+	}
+
+	/**
+	 * Returns the slug of the language of the screen where WordPress registers users, which has no address
+	 * in a language but lets a visitor choose one, or empty on any other page.
+	 */
+	private static function loginLanguage(): string {
+		if ( 'wp-login.php' !== ( $GLOBALS['pagenow'] ?? '' ) ) {
+			return '';
+		}
+		$locale = determine_locale();
+		foreach ( swiftling_languages()['targets'] as $target ) {
+			if ( $target['wp_locale'] === $locale ) {
+				return (string) $target['slug'];
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Gives those who subscribed in this request the name of their language as a tag, once the plugin has
+	 * saved them: at the checkout and while registering it runs no action of its own to do it after.
+	 */
+	public static function tagSubscribers(): void {
+		$subscribed       = self::$subscribed;
+		self::$subscribed = array();
+		foreach ( $subscribed as $one ) {
+			MailPoet::tag( $one[0], $one[1] );
+		}
 	}
 
 	/**

@@ -620,4 +620,63 @@ class MailPoetTest extends TestCase {
 		$this->show_in( 'de' );
 		$this->assertSame( $email, $this->confirm( $email ) );
 	}
+
+	/**
+	 * At the checkout of WooCommerce the email is in the language of the page, whatever language the
+	 * customer subscribed in before, and the customer gets the language as a tag, as after a form.
+	 */
+	public function test_confirmation_email_at_the_checkout() {
+		$this->confirmation_emails( false );
+		$this->translate_lists( array( 'Potvrda' => 'Bestätigung' ) );
+		$texts     = array(
+			'subject' => 'Potvrda',
+			'body'    => 'Potvrdite ovdje: [activation_link]',
+		);
+		$email     = ( new ConfirmationEmailMailer() )->getMailBody( $texts, new SubscriberEntity( 7 ), array( 'Vrtni savjeti' ) );
+		API::$tags = array( 7 => array( 'VIP', 'Deutsch' ) );
+		do_action( 'woocommerce_checkout_update_order_meta', 1, array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce's own action, as it runs it.
+		$this->assertSame( $email, $this->confirm( $email ), 'A checkout in the original' );
+		MailPoetConfirmation::tagSubscribers();
+		$this->assertSame( array( 'VIP', 'Hrvatski' ), API::$tags[7] );
+
+		$this->show_in( 'de' );
+		$this->assertSame( 'Bestätigung', $this->confirm( $email )['subject'] );
+		MailPoetConfirmation::tagSubscribers();
+		$this->assertSame( array( 'VIP', 'Deutsch' ), API::$tags[7] );
+	}
+
+	/**
+	 * The screen where WordPress registers users has no address in a language: the email is in the
+	 * language of the screen, when the site is translated into it.
+	 */
+	public function test_confirmation_email_while_registering() {
+		$this->confirmation_emails( false );
+		$this->translate_lists( array( 'Potvrda' => 'Bestätigung' ) );
+		$email = ( new ConfirmationEmailMailer() )->getMailBody(
+			array(
+				'subject' => 'Potvrda',
+				'body'    => 'Potvrdite ovdje: [activation_link]',
+			),
+			new SubscriberEntity( 9 ),
+			array( 'Vrtni savjeti' )
+		);
+		$page  = $GLOBALS['pagenow'] ?? null;
+
+		$_POST['mailpoet']  = array( 'subscribe_on_register' => '1' );
+		$GLOBALS['pagenow'] = 'wp-login.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The screen the test is on; put back below.
+		$german             = static function () {
+			return 'de_DE';
+		};
+		$original           = $this->confirm( $email, 9 );
+		add_filter( 'determine_locale', $german );
+		$sent = $this->confirm( $email, 9 );
+		remove_filter( 'determine_locale', $german );
+		MailPoetConfirmation::tagSubscribers();
+		unset( $_POST['mailpoet'] );
+		$GLOBALS['pagenow'] = $page; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- As above.
+
+		$this->assertSame( $email, $original, 'The screen in the original' );
+		$this->assertSame( 'Bestätigung', $sent['subject'] );
+		$this->assertSame( array( 'Deutsch' ), API::$tags[9] );
+	}
 }

@@ -115,6 +115,7 @@ class MailPoet extends SettingsTexts {
 		self::$rows = null;
 		MailPoetConfirmation::forget();
 		add_filter( 'mailpoet_confirmation_email', array( MailPoetConfirmation::class, 'translate' ), 10, 3 );
+		add_action( 'shutdown', array( MailPoetConfirmation::class, 'tagSubscribers' ) );
 		add_filter( 'swiftling_machine_items', array( $this, 'keepPlaceholders' ) );
 		add_filter( 'mailpoet_manage_subscription_page_form_fields', array( $this, 'translateManageFields' ) );
 		// After the plugin puts the page to manage a subscription in the content (10).
@@ -473,22 +474,34 @@ class MailPoet extends SettingsTexts {
 	}
 
 	/**
-	 * Gives a visitor who subscribed through a form the name of the language of the page as a tag, and
-	 * takes off a tag of another of the site's languages. A site in one language tags no one.
+	 * Gives a visitor who subscribed through a form the name of the language of the page as a tag, see
+	 * tag(). A site in one language tags no one.
 	 *
 	 * @param mixed $subscriber The subscriber, as the plugin hands it.
 	 */
 	public function tagLanguage( $subscriber ): void {
+		$mode = swiftling_mode();
+		if ( in_array( $mode, array( '', 'translate' ), true ) ) {
+			self::tag( $subscriber, 'translate' === $mode ? (string) swiftling_state()['language'] : '' );
+		}
+	}
+
+	/**
+	 * Gives a subscriber the name of a language as a tag, and takes off a tag of another of the site's
+	 * languages.
+	 *
+	 * @param mixed  $subscriber The subscriber, as the plugin hands it.
+	 * @param string $slug       The language's address slug, or empty for the original.
+	 */
+	public static function tag( $subscriber, string $slug ): void {
 		$languages = swiftling_languages();
-		$mode      = swiftling_mode();
-		if ( ! $languages['targets'] || ! is_object( $subscriber ) || ! method_exists( $subscriber, 'getId' ) || ! class_exists( '\\MailPoet\\API\\API' ) || ! in_array( $mode, array( '', 'translate' ), true ) ) {
+		if ( ! $languages['targets'] || ! is_object( $subscriber ) || ! method_exists( $subscriber, 'getId' ) || ! class_exists( '\\MailPoet\\API\\API' ) ) {
 			return;
 		}
 		$names = array( $languages['source']['name'] );
 		foreach ( $languages['targets'] as $target ) {
 			$names[ $target['slug'] ] = $target['name'];
 		}
-		$slug = 'translate' === $mode ? (string) swiftling_state()['language'] : '';
 		$name = '' === $slug ? $languages['source']['name'] : (string) ( $names[ $slug ] ?? '' );
 		if ( '' === trim( $name ) ) {
 			return;
